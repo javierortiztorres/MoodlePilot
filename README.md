@@ -1,6 +1,6 @@
 # MoodlePilot
 
-Herramienta de automatización de tareas administrativas para **cualquier instancia de Moodle**, diseñada para instituciones que no tienen acceso a la API REST ni a funciones de carga masiva nativa.
+Herramienta de automatización de tareas administrativas para **cualquier instancia de Moodle**.
 
 Toda la interacción con Moodle se realiza mediante **automatización del navegador** (Playwright), navegando los formularios exactamente como lo haría un administrador humano. Sin plugins, sin configuración especial en el servidor.
 
