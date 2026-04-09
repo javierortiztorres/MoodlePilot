@@ -1,0 +1,10 @@
+playwright>=1.44.0
+python-dotenv>=1.0.1
+pandas>=2.2.3
+openpyxl>=3.1.2
+click>=8.1.7
+rich>=13.7.0
+flask>=3.0.0
+python-telegram-bot>=21.0
+pytest>=8.2.0
+pytest-cov>=5.0.0

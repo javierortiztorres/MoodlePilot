@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %} — Configuración de Permisos{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white py-3" style="border-radius: 14px 14px 0 0;">
+                <h5 class="mb-0 fw-bold">⚙️ Configuración de Roles</h5>
+            </div>
+            <div class="card-body p-4">
+                
+                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+                    <select class="form-select w-auto fw-bold" style="min-width: 150px;" onchange="window.location.href='?rol='+this.value">
+                        {% for r in roles %}
+                        <option value="{{ r }}" {% if r == rol_edit %}selected{% endif %}>Rol: {{ r | title }}</option>
+                        {% endfor %}
+                    </select>
+                    <form action="/permisos/nuevo_rol" method="POST" class="d-flex gap-2">
+                        <input type="text" name="nuevo_rol" class="form-control form-control-sm" placeholder="Nuevo rol..." required>
+                        <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">Añadir</button>
+                    </form>
+                </div>
+                
+                <form id="form-permisos">
+                    <ul class="list-group mb-4">
+                        {% for op in permisos %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <div>
+                                <h6 class="mb-1 fw-bold">{{ op.title }}</h6>
+                                <small class="text-muted">ID Terminal: {{ op.perm_id }}</small>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" style="transform: scale(1.3);"
+                                       name="{{ op.perm_id }}" {% if op.acceso %}checked{% endif %}>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-success btn-pill fw-semibold">Guardar Cambios</button>
+                        <a href="/" class="btn btn-outline-secondary btn-pill">Volver al Inicio</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Tarjeta de Mantenimiento -->
+        <div class="card shadow-sm mt-4 mb-4">
+            <div class="card-header bg-secondary text-white py-3" style="border-radius: 14px 14px 0 0;">
+                <h5 class="mb-0 fw-bold">🧹 Mantenimiento del Sistema</h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-1">Archivos Temporales (Uploads)</h6>
+                        <p class="text-muted small mb-0">Espacio ocupado: <span class="badge bg-dark">{{ uploads_size }}</span></p>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm fw-semibold btn-pill px-3" onclick="limpiarUploads()">Limpiar (> 7 días)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+        document.getElementById('form-permisos').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const permisosData = {};
+            // Iterar todos los checkboxes de la página para guardar su estado booleano
+            document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                permisosData[cb.name] = cb.checked;
+            });
+
+            const res = await fetch('/permisos/actualizar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rol: "{{ rol_edit }}",
+                    permisos: permisosData
+                })
+            });
+            
+            const result = await res.json();
+            if (result.success) alert(result.message);
+            else alert("Error al actualizar los permisos.");
+        });
+
+        async function limpiarUploads() {
+            if (!confirm("¿Seguro que querés eliminar los archivos temporales de más de 7 días?")) return;
+            
+            const res = await fetch('/admin/cleanup-uploads', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ days: 7 })
+            });
+            
+            const result = await res.json();
+            alert(result.message);
+            if (result.success) location.reload();
+        }
+</script>
+{% endblock %}

@@ -1,0 +1,465 @@
+{% extends "base.html" %}
+{% block title %} — Crear planilla de aulas{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/" class="btn btn-outline-secondary btn-sm btn-pill px-3">← Volver</a>
+  <div>
+    <h4 class="mb-0 fw-bold">📄 Crear planilla de alta de aulas</h4>
+    <p class="text-muted small mb-0">Genera el Excel en el formato del proveedor con los datos del aula modelo pre-completados</p>
+  </div>
+</div>
+
+<form id="form">
+
+  <!-- ── Metadatos ──────────────────────────────────────────────────────────── -->
+  <div class="card mb-4">
+    <div class="card-body p-4">
+      <h6 class="fw-bold mb-3">Datos de la planilla</h6>
+      <div class="row g-3">
+
+        <div class="col-md-5">
+          <label class="form-label">Unidad Académica (UA)</label>
+          <select name="ua" id="ua-select" class="form-select form-select-sm">
+            {% for ua in unidades_academicas %}
+            <option value="{{ ua }}" {% if loop.first %}selected{% endif %}>{{ ua }}</option>
+            {% endfor %}
+            <option value="__otro__">Otra (ingresar manualmente)...</option>
+          </select>
+          <input type="text" id="ua-manual" name="ua_manual" class="form-control form-control-sm mt-2 d-none"
+                 placeholder="Nombre completo de la UA">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">Cohorte / Edición</label>
+          <input type="text" name="cohorte" class="form-control form-control-sm"
+                 value="{{ current_year }}" placeholder="2026">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Formación <span class="text-muted">(opcional)</span></label>
+          <input type="text" name="formacion" class="form-control form-control-sm" placeholder="">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">Departamento <span class="text-muted">(opcional)</span></label>
+          <input type="text" name="departamento" class="form-control form-control-sm" placeholder="">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Aula modelo ────────────────────────────────────────────────────────── -->
+  <div class="card mb-4">
+    <div class="card-body p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">Aula modelo (templatecourse)</h6>
+        <button type="button" class="btn btn-outline-success btn-sm btn-pill px-3"
+                onclick="toggleAddTemplate()">+ Nueva aula modelo</button>
+      </div>
+
+      <!-- Selector de aula modelo -->
+      <div class="row g-3 mb-2">
+        <div class="col-md-4">
+          <label class="form-label">Shortname del aula modelo</label>
+          <select id="template-select" class="form-select form-select-sm" onchange="onTemplateSelect()">
+            {% for t in aulas_modelo %}
+            <option value="{{ loop.index0 }}"
+                    data-sn="{{ t.shortname }}"
+                    data-path="{{ t.path }}"
+                    data-full="{{ t.fullname }}"
+                    {% if loop.first %}selected{% endif %}>
+              {{ t.shortname }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">Ruta de la categoría del aula modelo</label>
+          <input type="text" name="template_path" id="template-path" class="form-control form-control-sm"
+                 value="{{ default_template_path }}" placeholder="UA / Aulas en blanco">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Nombre largo <span class="text-muted">(opcional)</span></label>
+          <input type="text" name="template_fullname" id="template-fullname"
+                 class="form-control form-control-sm" placeholder="">
+        </div>
+      </div>
+      <input type="hidden" name="template_shortname" id="template-shortname-hidden"
+             value="{{ default_template_sn }}">
+
+      <!-- Formulario para agregar nueva aula modelo (oculto por defecto) -->
+      <div id="add-template-form" class="border rounded p-3 mt-3 bg-light d-none">
+        <p class="small fw-semibold mb-2 text-success">Nueva aula modelo</p>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small mb-1">Shortname <span class="text-danger">*</span></label>
+            <input type="text" id="new-sn" class="form-control form-control-sm"
+                   placeholder="Modelo_AulaXYZ">
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small mb-1">Ruta de categoría <span class="text-danger">*</span></label>
+            <input type="text" id="new-path" class="form-control form-control-sm"
+                   placeholder="UA / Aulas en blanco">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small mb-1">Nombre largo</label>
+            <input type="text" id="new-full" class="form-control form-control-sm" placeholder="">
+          </div>
+          <div class="col-md-2 d-flex gap-2">
+            <button type="button" class="btn btn-success btn-sm btn-pill flex-grow-1"
+                    onclick="saveNewTemplate()">Guardar</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-pill"
+                    onclick="toggleAddTemplate()">✕</button>
+          </div>
+        </div>
+        <p id="new-template-err" class="text-danger small mt-1 mb-0 d-none"></p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Tabla de cursos ────────────────────────────────────────────────────── -->
+  <div class="card mb-4">
+    <div class="card-body p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">Cursos <span id="row-count" class="badge bg-secondary ms-2">0</span></h6>
+        <button type="button" class="btn btn-outline-primary btn-sm btn-pill px-3" onclick="addRow()">
+          + Agregar curso
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle mb-0" id="courses-table">
+          <thead class="table-dark">
+            <tr>
+              <th style="min-width:280px">Nombre completo del aula <span class="text-danger">*</span></th>
+              <th style="min-width:180px">Shortname <span class="text-muted small">(opcional)</span></th>
+              <th style="min-width:300px">Ruta de categoría destino <span class="text-danger">*</span></th>
+              <th style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody id="courses-body">
+            <!-- filas dinámicas -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="empty-msg" class="text-center text-muted py-4 small">
+        Presioná <strong>+ Agregar curso</strong> para agregar la primera fila,<br>
+        o subí un CSV con las columnas <code>fullname, shortname, category</code>
+      </div>
+
+      <div class="mt-3 border-top pt-3 d-flex flex-wrap gap-4 align-items-start">
+
+        <!-- Pegar desde Excel -->
+        <div class="flex-grow-1" style="min-width:280px;max-width:540px">
+          <label class="form-label small text-muted">
+            Pegar desde Excel
+            <span class="text-muted">(columnas: Nombre completo · Shortname · Categoría destino)</span>
+          </label>
+          <textarea id="paste-area" class="form-control form-control-sm font-monospace"
+                    rows="4" spellcheck="false"
+                    placeholder="Copiá las celdas en Excel y pegá aquí con Ctrl+V..."></textarea>
+          <div id="paste-feedback" class="text-success small mt-1 d-none"></div>
+        </div>
+
+        <!-- Importar CSV -->
+        <div>
+          <label class="form-label small text-muted">
+            O importar desde CSV <span class="text-muted">(columnas: fullname, shortname, category)</span>
+          </label>
+          <input type="file" id="csv-import" accept=".csv" class="form-control form-control-sm"
+                 style="max-width:340px">
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Acciones ───────────────────────────────────────────────────────────── -->
+  <div class="d-flex gap-3 align-items-center">
+    <button type="submit" id="btn-gen" class="btn btn-success btn-pill px-4 fw-semibold">
+      📥 Generar Excel
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm btn-pill"
+            onclick="clearTable()">
+      Limpiar tabla
+    </button>
+    <div id="gen-msg" class="text-muted small d-none"></div>
+  </div>
+
+  <input type="hidden" name="courses_json" id="courses_json">
+</form>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+// ── Aulas modelo: base desde servidor ────────────────────────────────────────
+const AULAS_MODELO_BASE = [
+  {% for t in aulas_modelo %}
+  { shortname: {{ t.shortname | tojson }}, path: {{ t.path | tojson }}, fullname: {{ t.fullname | tojson }} }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+
+const LS_KEY = 'moodlepilot_aulas_modelo';
+
+function loadTemplates() {
+  const extra = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+  return [...AULAS_MODELO_BASE, ...extra];
+}
+
+function saveExtraTemplate(t) {
+  const extra = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+  extra.push(t);
+  localStorage.setItem(LS_KEY, JSON.stringify(extra));
+}
+
+function rebuildTemplateSelect(selectIdx) {
+  const sel = document.getElementById('template-select');
+  const templates = loadTemplates();
+  sel.innerHTML = '';
+  templates.forEach((t, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.dataset.sn   = t.shortname;
+    opt.dataset.path = t.path;
+    opt.dataset.full = t.fullname || '';
+    opt.textContent  = t.shortname;
+    sel.appendChild(opt);
+  });
+  sel.value = selectIdx != null ? selectIdx : 0;
+  onTemplateSelect();
+}
+
+function onTemplateSelect() {
+  const sel = document.getElementById('template-select');
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt) return;
+  document.getElementById('template-shortname-hidden').value = opt.dataset.sn;
+  document.getElementById('template-path').value             = opt.dataset.path;
+  document.getElementById('template-fullname').value         = opt.dataset.full;
+}
+
+function toggleAddTemplate() {
+  const f = document.getElementById('add-template-form');
+  f.classList.toggle('d-none');
+  if (!f.classList.contains('d-none')) {
+    document.getElementById('new-sn').focus();
+  }
+}
+
+function saveNewTemplate() {
+  const sn   = document.getElementById('new-sn').value.trim();
+  const path = document.getElementById('new-path').value.trim();
+  const full = document.getElementById('new-full').value.trim();
+  const err  = document.getElementById('new-template-err');
+
+  if (!sn || !path) {
+    err.textContent = 'Shortname y Ruta son obligatorios.';
+    err.classList.remove('d-none');
+    return;
+  }
+  err.classList.add('d-none');
+
+  saveExtraTemplate({ shortname: sn, path, fullname: full });
+  const idx = loadTemplates().length - 1;
+  rebuildTemplateSelect(idx);
+
+  // Limpiar y cerrar
+  document.getElementById('new-sn').value   = '';
+  document.getElementById('new-path').value = '';
+  document.getElementById('new-full').value = '';
+  document.getElementById('add-template-form').classList.add('d-none');
+}
+
+// Inicializar selector con entradas extra guardadas en localStorage
+document.addEventListener('DOMContentLoaded', () => rebuildTemplateSelect(0));
+
+// También actualizar el hidden cuando el path/fullname se editan manualmente
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('template-path').addEventListener('input', function() {
+    // No hace falta sync adicional; el valor se lee del input directamente al submit
+  });
+});
+
+// ── Tabla dinámica ────────────────────────────────────────────────────────────
+function addRow(fn='', sn='', cat='') {
+  const tbody = document.getElementById('courses-body');
+  document.getElementById('empty-msg').style.display = 'none';
+
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" class="form-control form-control-sm fn-input"
+               value="${esc(fn)}" placeholder="Ej: Programación I — Cohorte 2026 — Comisión A"></td>
+    <td><input type="text" class="form-control form-control-sm sn-input"
+               value="${esc(sn)}" placeholder="SAP_2026_PROG1_A (opcional)"></td>
+    <td><input type="text" class="form-control form-control-sm cat-input"
+               value="${esc(cat)}" placeholder="SAP - Secretaría Académica y de Posgrado / Año 2026 / C1"></td>
+    <td class="text-center">
+      <button type="button" class="btn btn-outline-danger btn-sm"
+              onclick="this.closest('tr').remove(); updateCount()">✕</button>
+    </td>`;
+  tbody.appendChild(tr);
+  updateCount();
+  tr.querySelector('.fn-input').focus();
+}
+
+function clearTable() {
+  document.getElementById('courses-body').innerHTML = '';
+  document.getElementById('empty-msg').style.display = '';
+  updateCount();
+}
+
+function updateCount() {
+  const n = document.querySelectorAll('#courses-body tr').length;
+  document.getElementById('row-count').textContent = n;
+  document.getElementById('empty-msg').style.display = n ? 'none' : '';
+}
+
+function esc(s) {
+  return (s || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function getRows() {
+  return Array.from(document.querySelectorAll('#courses-body tr')).map(tr => ({
+    fullname:  tr.querySelector('.fn-input').value.trim(),
+    shortname: tr.querySelector('.sn-input').value.trim(),
+    category:  tr.querySelector('.cat-input').value.trim(),
+  })).filter(r => r.fullname);
+}
+
+// ── Pegar desde Excel (TSV) ───────────────────────────────────────────────────
+document.getElementById('paste-area').addEventListener('paste', function(e) {
+  setTimeout(() => {
+    const text = this.value;
+    if (!text.trim()) return;
+
+    const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+    if (!lines.length) return;
+
+    // Detectar si la primera línea es encabezado
+    const firstLow = lines[0].toLowerCase();
+    const hasHeader = firstLow.includes('fullname') || firstLow.includes('nombre')
+                      || firstLow.includes('shortname') || firstLow.includes('category');
+    const start = hasHeader ? 1 : 0;
+
+    let added = 0;
+    for (let i = start; i < lines.length; i++) {
+      const cols = lines[i].split('\t');
+      const fn  = (cols[0] || '').trim();
+      const sn  = (cols[1] || '').trim();
+      const cat = (cols[2] || '').trim();
+      if (!fn) continue;
+      addRow(fn, sn, cat);
+      added++;
+    }
+
+    // Limpiar textarea y mostrar feedback
+    this.value = '';
+    if (added > 0) {
+      const fb = document.getElementById('paste-feedback');
+      fb.textContent = `✓ ${added} fila${added !== 1 ? 's' : ''} importada${added !== 1 ? 's' : ''} desde el portapapeles.`;
+      fb.classList.remove('d-none');
+      setTimeout(() => fb.classList.add('d-none'), 4000);
+    }
+  }, 0);
+});
+
+// ── Importar CSV ─────────────────────────────────────────────────────────────
+document.getElementById('csv-import').addEventListener('change', function() {
+  const file = this.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const lines = e.target.result.split('\n').map(l => l.trim()).filter(l => l);
+    if (!lines.length) return;
+
+    // Detectar encabezado
+    const header = lines[0].toLowerCase();
+    const hasFn  = header.includes('fullname');
+    const start  = hasFn ? 1 : 0;
+
+    for (let i = start; i < lines.length; i++) {
+      // Soportar CSV con o sin comillas
+      const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+      if (hasFn) {
+        addRow(cols[0] || '', cols[1] || '', cols[2] || '');
+      } else {
+        addRow(cols[0] || '', cols[1] || '', cols[2] || '');
+      }
+    }
+  };
+  reader.readAsText(file, 'UTF-8');
+  this.value = ''; // limpiar para poder reimportar
+});
+
+// ── UA: mostrar input manual si elige "Otra" ─────────────────────────────────
+document.getElementById('ua-select').addEventListener('change', function() {
+  const manual = document.getElementById('ua-manual');
+  if (this.value === '__otro__') {
+    manual.classList.remove('d-none');
+    manual.required = true;
+  } else {
+    manual.classList.add('d-none');
+    manual.required = false;
+  }
+});
+
+// ── Submit ────────────────────────────────────────────────────────────────────
+document.getElementById('form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+
+  const rows = getRows();
+  if (!rows.length) {
+    alert('Agregá al menos un curso antes de generar.');
+    return;
+  }
+
+  document.getElementById('courses_json').value = JSON.stringify(rows);
+
+  // Resolver UA
+  const uaSelect = document.getElementById('ua-select');
+  const uaManual = document.getElementById('ua-manual');
+  const ua = uaSelect.value === '__otro__' ? uaManual.value.trim() : uaSelect.value;
+
+  const fd = new FormData(this);
+  fd.set('ua', ua);
+
+  const btn = document.getElementById('btn-gen');
+  const msg = document.getElementById('gen-msg');
+  btn.disabled = true;
+  btn.textContent = 'Generando...';
+  msg.classList.add('d-none');
+
+  try {
+    const resp = await fetch('/planilla/generate', { method: 'POST', body: fd });
+    if (!resp.ok) {
+      const err = await resp.json();
+      alert('Error: ' + (err.error || resp.statusText));
+      return;
+    }
+    // Descargar el archivo
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    const cd   = resp.headers.get('Content-Disposition') || '';
+    const name = cd.match(/filename="?([^"]+)"?/)?.[1] || 'planilla.xlsx';
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+
+    msg.textContent = '✅ Planilla descargada correctamente.';
+    msg.classList.remove('d-none');
+    msg.className = 'text-success small';
+  } catch (err) {
+    alert('Error de red: ' + err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📥 Generar Excel';
+  }
+});
+</script>
+{% endblock %}

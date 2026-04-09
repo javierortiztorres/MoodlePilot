@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %} — Iniciar Sesión{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center" style="min-height: 60vh;">
+  <div class="col-md-5 col-lg-4">
+    <div class="card p-4 shadow-sm">
+      <div class="text-center mb-4">
+        <div class="fs-1 mb-2">🛡️</div>
+        <h4 class="fw-bold">Acceso Administrador</h4>
+        <p class="text-muted small">Ingresá tu contraseña para gestionar permisos</p>
+      </div>
+      
+      <form method="POST" action="/login">
+        <div class="mb-3">
+          <label class="form-label">Contraseña</label>
+          <input type="password" name="password" class="form-control" required autofocus>
+        </div>
+        
+        {% if error %}
+        <div class="alert alert-danger py-2 small rounded-3">{{ error }}</div>
+        {% endif %}
+        
+        <button type="submit" class="btn btn-primary w-100 btn-pill fw-semibold mt-2">Ingresar</button>
+      </form>
+      
+      <hr class="my-4">
+      <div class="text-center">
+        <p class="text-muted small mb-2">O ingresá como usuario de prueba</p>
+        <form method="POST" action="/login" class="d-flex gap-2 justify-content-center">
+            <select name="simular_rol" class="form-select form-select-sm w-auto">
+                {% for r in roles %}
+                <option value="{{ r }}">{{ r | title }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Simular</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

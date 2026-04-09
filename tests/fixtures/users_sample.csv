@@ -1,0 +1,10 @@
+dni,password,nombre,apellido,mail
+12345678,Segura2024!,juan,pérez,juan.perez@test.com
+87654321,Clave2024#,MARÍA,garcía,Maria.Garcia@test.com
+12.345.111,Pass1234!,carlos,LÓPEZ,carlos.lopez@test.com
+AB-123456,Abc12345!,ana,martínez,ana.martinez@test.com
+99999999,Abc12345!,Pedro,Ruiz,PEDRO.RUIZ@test.com
+ABC1234,Pass1234!,Pedro,Ruiz,pedro.ruiz@test.com
+1234,Pass1234!,Luis,Torres,luis.torres@test.com
+12345679,Pass1234!,,Gomez,gomez@test.com
+12345680,Pass1234!,Rosa,,rosa@test.com

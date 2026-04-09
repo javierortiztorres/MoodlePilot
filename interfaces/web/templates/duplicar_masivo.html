@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block title %} — Duplicar aulas (lote){% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/" class="btn btn-outline-secondary btn-sm btn-pill px-3">← Volver</a>
+  <div>
+    <h4 class="mb-0 fw-bold">📋 Duplicar aulas (lote)</h4>
+    <p class="text-muted small mb-0">Pegá la tabla directamente desde Excel y ejecutá la duplicación en una sola sesión</p>
+  </div>
+</div>
+
+<!-- ── Opciones para shortname automático ─────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-body p-4">
+    <h6 class="fw-bold mb-1">
+      Generar shortname automáticamente
+      <span class="text-muted fw-normal small ms-1">(opcional — solo se aplica a las filas que no traen shortname)</span>
+    </h6>
+    <p class="text-muted small mb-3">
+      Completá los campos que correspondan. El shortname se arma con el formato:
+      <code>SEDE_[DPTO_]COHORTE_[CARRERA_]AULA</code>
+    </p>
+    <div class="row g-3 align-items-start">
+
+      <div class="col-md-5">
+        <label class="form-label small mb-1">Sede</label>
+        <input type="text" id="opt-sede" class="form-control form-control-sm"
+               placeholder="Sede Regional Morteros: María Justa Moyano de Ezpeleta">
+        <div id="opt-sede-preview" class="text-primary small mt-1 font-monospace"></div>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small mb-1">Departamento <span class="text-muted">(siglas)</span></label>
+        <input type="text" id="opt-dpto" class="form-control form-control-sm"
+               placeholder="LP">
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label small mb-1">Carrera</label>
+        <input type="text" id="opt-carrera" class="form-control form-control-sm"
+               placeholder="Licenciatura en Administración de Empresas">
+        <div id="opt-carrera-preview" class="text-primary small mt-1 font-monospace"></div>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small mb-1">Cohorte</label>
+        <input type="text" id="opt-cohorte" class="form-control form-control-sm"
+               value="{{ current_year }}" placeholder="2026">
+      </div>
+
+    </div>
+
+    <div id="sn-format-preview" class="mt-3 p-2 rounded small d-none"
+         style="background:var(--bs-primary-bg-subtle,#cfe2ff);color:var(--bs-primary-text-emphasis,#052c65)">
+      Formato resultante: <span id="sn-format-text" class="fw-bold font-monospace"></span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <!-- ── Panel izquierdo: paste + preview ───────────────────────────────────── -->
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-body p-4">
+
+        <h6 class="fw-bold mb-1">Datos a procesar</h6>
+        <p class="text-muted small mb-3">
+          Copiá el rango de datos desde la planilla y pegá aquí. Columnas esperadas:<br>
+          <code>fullname · shortname · category · templatecourse · Ruta categoría · Ruta modelo · Nombre largo modelo · Nombre corto modelo</code><br>
+          <span class="text-info">
+            Las filas de metadata (Formación, UA, Departamento, Cohorte) se detectan
+            automáticamente y completan los campos de shortname. La columna <em>category</em>
+            puede venir vacía si hay <em>Ruta de la categoría</em>.
+          </span>
+        </p>
+
+        <textarea id="paste-area" class="form-control font-monospace mb-3"
+                  rows="8" spellcheck="false"
+                  placeholder="Pegá aquí el contenido copiado desde Excel..."></textarea>
+
+        <!-- Preview -->
+        <div id="preview-wrap" class="d-none">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-semibold small">
+              Vista previa — <span id="row-count" class="text-primary">0</span> aulas
+            </span>
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-pill px-3"
+                    onclick="clearAll()">Limpiar</button>
+          </div>
+          <div class="table-responsive" style="max-height:280px;overflow-y:auto;">
+            <table class="table table-bordered table-sm align-middle mb-0" style="font-size:.78rem;">
+              <thead class="table-dark" style="position:sticky;top:0">
+                <tr>
+                  <th>Nombre completo</th>
+                  <th>Shortname</th>
+                  <th>Aula modelo</th>
+                  <th>Ruta de categoría</th>
+                </tr>
+              </thead>
+              <tbody id="preview-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="empty-hint" class="text-muted text-center small py-3">
+          La vista previa aparece automáticamente al pegar los datos.
+        </div>
+
+        <!-- Modo + Ejecutar -->
+        <div class="mt-4 pt-3 border-top d-flex gap-3 align-items-center flex-wrap">
+          <select id="mode-select" class="form-select form-select-sm" style="max-width:240px">
+            <option value="normal">▶️ Normal — ejecutar todo</option>
+            <option value="dry-run">👁 Dry-run — sin submit, solo screenshot</option>
+          </select>
+          <button type="button" id="btn-run" class="btn btn-warning btn-pill px-4 fw-semibold"
+                  onclick="execute()" disabled>
+            Ejecutar
+          </button>
+        </div>
+
+        <div id="alert-box" class="alert alert-danger d-none py-2 small rounded-3 mt-3"></div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Terminal ───────────────────────────────────────────────────────────── -->
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="terminal-header justify-content-between">
+        <div class="d-flex gap-2 align-items-center">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+          <span class="ms-2">Salida en tiempo real</span>
+        </div>
+        <span id="status-badge" class="badge rounded-pill bg-secondary">Esperando</span>
+      </div>
+      <div class="terminal" id="terminal">Pegá los datos y presioná Ejecutar...</div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+let parsedRows = [];
+let es = null;
+
+// ── Lógica de shortname automático (espejo de shortname.py) ──────────────────
+const ARTICULOS_SN = new Set(['el','la','los','las','un','una','de','del','en','y','e','a','o','u']);
+const ESPECIALES_SN = new Set(['s1','s2','anual','virtual']);
+
+function normalizarStr(s) {
+  // Eliminar acentos y dejar solo letras/números
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]/g,'');
+}
+
+function siglasSede(nombre) {
+  if (!nombre) return '';
+  const parte = nombre.includes(':') ? nombre.split(':')[0].trim() : nombre.trim();
+  return parte.split(/\s+/).filter(p => p).map(p => p[0].toUpperCase()).join('');
+}
+
+function siglasCarrera(nombre) {
+  if (!nombre) return '';
+  return nombre.trim().split(/\s+/)
+    .filter(p => p && !ARTICULOS_SN.has(p.toLowerCase()))
+    .map(p => p[0].toUpperCase()).join('');
+}
+
+function abrevAula(nombre) {
+  if (!nombre) return '';
+  const parte = nombre.includes(':') ? nombre.split(':')[0].trim() : nombre.trim();
+  const tokens = parte.split(/[\s\-,;]+/).filter(t => t);
+  const partes = [];
+  for (const token of tokens) {
+    const tl = token.toLowerCase();
+    if (ARTICULOS_SN.has(tl)) continue;
+    if (ESPECIALES_SN.has(tl)) {
+      partes.push(token.toUpperCase());
+    } else {
+      const clean = normalizarStr(token).substring(0, 3).toUpperCase();
+      if (clean) partes.push(clean);
+    }
+  }
+  return partes.join('-');
+}
+
+function computeShortname(fullname) {
+  const sede    = document.getElementById('opt-sede').value.trim();
+  const dpto    = document.getElementById('opt-dpto').value.trim();
+  const cohorte = document.getElementById('opt-cohorte').value.trim();
+  const carrera = document.getElementById('opt-carrera').value.trim();
+
+  const partes = [];
+  if (sede)    partes.push(siglasSede(sede));
+  if (dpto)    partes.push(dpto.toUpperCase().trim());
+  if (cohorte) partes.push(cohorte);
+  if (carrera) partes.push(siglasCarrera(carrera));
+  partes.push(abrevAula(fullname));
+  return partes.filter(p => p).join('_');
+}
+
+function hasOptFields() {
+  return ['opt-sede','opt-dpto','opt-carrera','opt-cohorte'].some(
+    id => document.getElementById(id).value.trim()
+  );
+}
+
+// Actualizar los previews de sede/carrera y el formato de ejemplo
+function updateOptPreviews() {
+  const sede    = document.getElementById('opt-sede').value.trim();
+  const carrera = document.getElementById('opt-carrera').value.trim();
+
+  const sp = document.getElementById('opt-sede-preview');
+  sp.textContent = sede ? '→ ' + siglasSede(sede) : '';
+
+  const cp = document.getElementById('opt-carrera-preview');
+  cp.textContent = carrera ? '→ ' + siglasCarrera(carrera) : '';
+
+  const fmtWrap = document.getElementById('sn-format-preview');
+  const fmtText = document.getElementById('sn-format-text');
+  if (hasOptFields()) {
+    fmtWrap.classList.remove('d-none');
+    fmtText.textContent = computeShortname('Nombre del Aula Ejemplo');
+  } else {
+    fmtWrap.classList.add('d-none');
+  }
+
+  if (parsedRows.length) renderPreview(parsedRows);
+}
+
+['opt-sede','opt-dpto','opt-carrera','opt-cohorte'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updateOptPreviews);
+});
+
+// ── Parseo del textarea ───────────────────────────────────────────────────────
+// Formato de planilla (8 columnas):
+//   fullname | shortname | category | templatecourse | Ruta categoría |
+//   Ruta aula modelo | Nombre largo modelo | Nombre corto modelo
+//
+// Puede incluir filas de metadata arriba:
+//   Formación: X  /  UA: X  /  Departamento: X  /  Cohorte/Edición: X
+// Esas filas se usan para auto-rellenar los campos de shortname.
+
+function parseText(text) {
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+  if (!lines.length) return { rows: [], meta: {} };
+
+  const meta = {};
+  let dataStart = 0;
+
+  // Escanear las primeras líneas buscando metadata y/o encabezado de columnas
+  for (let i = 0; i < Math.min(lines.length, 12); i++) {
+    const cols   = lines[i].split('\t');
+    const first  = (cols[0] || '').trim();
+    const key    = first.replace(/:$/, '').trim().toLowerCase()
+                        .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const val    = (cols[1] || '').trim();
+
+    if (/^formaci.n$/.test(key)) {
+      meta.formacion = val; dataStart = i + 1;
+    } else if (/^u\.?a\.?$/.test(key) || key === 'ua') {
+      meta.ua = val; dataStart = i + 1;
+    } else if (key === 'departamento') {
+      meta.departamento = val; dataStart = i + 1;
+    } else if (/^cohorte/.test(key)) {
+      meta.cohorte = val; dataStart = i + 1;
+    } else if (/fullname/i.test(first) || /^nombre completo/i.test(first)) {
+      // Fila de encabezado de columnas → saltear
+      dataStart = i + 1;
+      break;
+    } else {
+      // Primera fila que no parece metadata ni encabezado: empiezan los datos
+      break;
+    }
+  }
+
+  const rows = [];
+  for (let i = dataStart; i < lines.length; i++) {
+    const cols = lines[i].split('\t');
+    const fullname       = (cols[0] || '').trim();
+    const shortname      = (cols[1] || '').trim();
+    const categoryLegacy = (cols[2] || '').trim();  // col C — suele venir vacía
+    const templateId     = (cols[3] || '').trim();  // col D — templatecourse (ID o shortname)
+    const ruta           = (cols[4] || '').trim();  // col E — Ruta de la categoría del nuevo aula
+    // cols[5] = Ruta del aula modelo     (referencia, no se usa para duplicar)
+    // cols[6] = Nombre largo aula modelo (referencia)
+    const templateSN     = (cols[7] || '').trim();  // col H — Nombre corto aula modelo (fallback de base)
+
+    const base     = templateId || templateSN;      // ID > shortname del modelo
+    const category = ruta || categoryLegacy;        // Ruta > category legacy
+
+    if (!fullname && !shortname) continue;
+    rows.push({ fullname, shortname, base, category, ruta, categoryFallback: categoryLegacy });
+  }
+
+  return { rows, meta };
+}
+
+function autoFillFromMeta(meta) {
+  const fill = (id, val) => {
+    if (val && !document.getElementById(id).value.trim())
+      document.getElementById(id).value = val;
+  };
+  fill('opt-sede',    meta.ua);
+  fill('opt-carrera', meta.formacion);
+  fill('opt-cohorte', meta.cohorte);
+  fill('opt-dpto',    meta.departamento);
+  updateOptPreviews();
+}
+
+function esc(s) {
+  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderPreview(rows) {
+  const tbody = document.getElementById('preview-body');
+  tbody.innerHTML = '';
+  const withOpts = hasOptFields();
+
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+
+    let snCell;
+    if (r.shortname) {
+      snCell = `<td><code>${esc(r.shortname)}</code></td>`;
+    } else if (withOpts) {
+      const auto = computeShortname(r.fullname);
+      snCell = `<td><code class="text-primary">${esc(auto)}</code>
+        <span class="badge rounded-pill ms-1" style="font-size:.6rem;background:#cfe2ff;color:#052c65">auto</span></td>`;
+    } else {
+      snCell = `<td class="text-warning fst-italic small">—</td>`;
+    }
+
+    const catCell = r.ruta
+      ? `<td class="text-success" style="max-width:200px;white-space:normal;font-size:.75rem">${esc(r.ruta)}</td>`
+      : `<td class="text-warning" style="max-width:200px;white-space:normal;font-size:.75rem">${esc(r.categoryFallback)}</td>`;
+
+    tr.innerHTML = `
+      <td style="max-width:240px;white-space:normal">${esc(r.fullname)}</td>
+      ${snCell}
+      <td class="text-muted">${esc(r.base)}</td>
+      ${catCell}`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('row-count').textContent = rows.length;
+}
+
+function updateUI() {
+  const wrap    = document.getElementById('preview-wrap');
+  const hint    = document.getElementById('empty-hint');
+  const btnRun  = document.getElementById('btn-run');
+  const hasRows = parsedRows.length > 0;
+
+  wrap.classList.toggle('d-none', !hasRows);
+  hint.classList.toggle('d-none', hasRows);
+  btnRun.disabled = !hasRows;
+
+  if (hasRows) renderPreview(parsedRows);
+}
+
+document.getElementById('paste-area').addEventListener('input', function() {
+  const { rows, meta } = parseText(this.value);
+  parsedRows = rows;
+  autoFillFromMeta(meta);
+  updateUI();
+});
+
+document.getElementById('paste-area').addEventListener('paste', function() {
+  setTimeout(() => {
+    const { rows, meta } = parseText(this.value);
+    parsedRows = rows;
+    autoFillFromMeta(meta);
+    updateUI();
+  }, 0);
+});
+
+function clearAll() {
+  document.getElementById('paste-area').value = '';
+  parsedRows = [];
+  updateUI();
+  document.getElementById('terminal').textContent = 'Pegá los datos y presioná Ejecutar...';
+  setStatus('Esperando', 'bg-secondary');
+}
+
+// ── Ejecución ─────────────────────────────────────────────────────────────────
+const terminal  = document.getElementById('terminal');
+const badge     = document.getElementById('status-badge');
+const alertBox  = document.getElementById('alert-box');
+const btnRun    = document.getElementById('btn-run');
+
+function appendLine(text) {
+  terminal.textContent += text + '\n';
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
+function setStatus(text, cls) {
+  badge.textContent = text;
+  badge.className = 'badge rounded-pill ' + cls;
+}
+
+async function execute() {
+  if (!parsedRows.length) return;
+  if (es) { es.close(); es = null; }
+
+  terminal.textContent = '';
+  alertBox.classList.add('d-none');
+  setStatus('Ejecutando...', 'bg-warning badge-running');
+  btnRun.disabled = true;
+  btnRun.textContent = 'Ejecutando...';
+
+  const mode = document.getElementById('mode-select').value;
+  const fd = new FormData();
+  fd.append('rows_json', JSON.stringify(parsedRows));
+  fd.append('mode', mode);
+  fd.append('sede',    document.getElementById('opt-sede').value.trim());
+  fd.append('dpto',    document.getElementById('opt-dpto').value.trim());
+  fd.append('carrera', document.getElementById('opt-carrera').value.trim());
+  fd.append('cohorte', document.getElementById('opt-cohorte').value.trim());
+
+  let resp, data;
+  try {
+    resp = await fetch('/duplicar-masivo/execute', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+    return;
+  }
+
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => appendLine(e.data);
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const code = parseInt(e.data.split('|')[0]);
+    if (code === 0) {
+      setStatus('✓ Completado', 'bg-success');
+    } else {
+      setStatus('✗ Error (código ' + code + ')', 'bg-danger');
+    }
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar de nuevo';
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+  };
+}
+</script>
+{% endblock %}

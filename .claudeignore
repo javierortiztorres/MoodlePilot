@@ -1,0 +1,20 @@
+# Binarios y artefactos de build
+dist/
+build/
+*.exe
+*.spec
+
+# Runtime — cambian en cada ejecución, no aportan contexto
+uploads/
+screenshots/
+logs/
+moodlepilot.db
+config.json
+gestor_config.json
+permissions.json
+telegram_admins.json
+telegram_roles.json
+
+# Documentación redundante con CLAUDE.md y SPEC.md
+moodle-automatizaciones-prompt.md
+docs/architecture.md

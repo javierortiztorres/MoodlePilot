@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %} — {{ auto.title }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/" class="btn btn-outline-secondary btn-sm btn-pill px-3">← Volver</a>
+  <div>
+    <h4 class="mb-0 fw-bold">{{ auto.icon }} {{ auto.title }}</h4>
+    <p class="text-muted small mb-0">{{ auto.description }}</p>
+  </div>
+</div>
+
+{% if auto.get('note') %}
+<div class="alert alert-info alert-sm small py-2 mb-4 rounded-3">
+  ℹ️ {{ auto.note }}
+</div>
+{% endif %}
+
+<div class="row g-4 align-items-start">
+
+  <!-- ── Formulario ─────────────────────────────── -->
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-body p-4">
+        <h6 class="fw-bold mb-3">Parámetros</h6>
+        <form id="form" enctype="multipart/form-data">
+
+          {% for field in auto.fields %}
+          <div class="mb-3">
+            <label class="form-label">
+              {{ field.label }}
+              {% if field.required %}<span class="text-danger ms-1">*</span>{% endif %}
+            </label>
+            {% if field.type == 'file' %}
+            <input type="file"
+                   name="{{ field.name }}"
+                   class="form-control form-control-sm"
+                   accept="{{ field.get('accept', '') }}"
+                   {% if field.required %}required{% endif %}>
+            {% else %}
+            <input type="text"
+                   name="{{ field.name }}"
+                   class="form-control form-control-sm"
+                   placeholder="{{ field.get('placeholder', '') }}"
+                   {% if field.required %}required{% endif %}>
+            {% endif %}
+          </div>
+          {% endfor %}
+
+          {% if auto.has_mode %}
+          <div class="mb-3">
+            <label class="form-label">Modo de ejecución</label>
+            <select name="mode" class="form-select form-select-sm">
+              <option value="normal">▶️ Normal — ejecutar todo</option>
+              <option value="dry-run">👁 Dry-run — sin submit, solo screenshot</option>
+            </select>
+          </div>
+          {% endif %}
+
+          <div id="alert-box" class="alert alert-danger d-none py-2 small rounded-3"></div>
+
+          <button type="submit" id="btn-run" class="btn btn-primary w-100 btn-pill fw-semibold mt-1">
+            Ejecutar
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Terminal ───────────────────────────────── -->
+  <div class="col-lg-8">
+    <div class="card">
+      <!-- Barra superior estilo macOS -->
+      <div class="terminal-header justify-content-between">
+        <div class="d-flex gap-2 align-items-center">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+          <span class="ms-2">Salida en tiempo real</span>
+        </div>
+        <span id="status-badge" class="badge rounded-pill bg-secondary">Esperando</span>
+      </div>
+      <div class="terminal" id="terminal">Completá el formulario y presioná Ejecutar...</div>
+
+      <!-- Botón de descarga (solo aparece para normalize si hay output) -->
+      <div id="download-bar" class="d-none px-3 py-2 border-top d-flex align-items-center gap-2"
+           style="background:#f8f9fa;border-radius:0 0 14px 14px;">
+        <span class="small text-success fw-semibold">✅ Archivo generado:</span>
+        <a id="download-link" href="#" class="btn btn-sm btn-success btn-pill px-3">
+          Descargar Excel normalizado
+        </a>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const form      = document.getElementById('form');
+const terminal  = document.getElementById('terminal');
+const badge     = document.getElementById('status-badge');
+const alertBox  = document.getElementById('alert-box');
+const btnRun    = document.getElementById('btn-run');
+const dlBar     = document.getElementById('download-bar');
+const dlLink    = document.getElementById('download-link');
+
+let es = null;
+
+function appendLine(text) {
+  terminal.textContent += text + '\n';
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
+function setStatus(text, cls) {
+  badge.textContent = text;
+  badge.className = 'badge rounded-pill ' + cls;
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (es) { es.close(); es = null; }
+
+  terminal.textContent = '';
+  dlBar.classList.add('d-none');
+  alertBox.classList.add('d-none');
+  setStatus('Ejecutando...', 'bg-warning badge-running');
+  btnRun.disabled = true;
+  btnRun.textContent = 'Ejecutando...';
+
+  const fd = new FormData(form);
+  let resp, data;
+  try {
+    resp = await fetch('/execute/{{ auto.id }}', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+    return;
+  }
+
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => {
+    appendLine(e.data);
+  };
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const [codeStr, outputPath] = e.data.split('|');
+    const code = parseInt(codeStr);
+
+    if (code === 0) {
+      setStatus('✓ Completado', 'bg-success');
+    } else {
+      setStatus('✗ Error (código ' + code + ')', 'bg-danger');
+    }
+
+    // Mostrar botón de descarga si hay archivo de salida
+    if (outputPath && outputPath.trim()) {
+      dlLink.href = '/download?path=' + encodeURIComponent(outputPath.trim());
+      dlBar.classList.remove('d-none');
+    }
+
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar de nuevo';
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    btnRun.disabled = false;
+    btnRun.textContent = 'Ejecutar';
+  };
+});
+</script>
+{% endblock %}

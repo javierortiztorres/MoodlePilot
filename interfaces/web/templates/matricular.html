@@ -1,0 +1,479 @@
+{% extends "base.html" %}
+{% block title %} — Matricular usuarios{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/" class="btn btn-outline-secondary btn-sm btn-pill px-3">← Volver</a>
+  <div>
+    <h4 class="mb-0 fw-bold">📝 Matricular usuarios</h4>
+    <p class="text-muted small mb-0">Armá la lista de usuarios y ejecutá la matriculación masiva en el aula</p>
+  </div>
+</div>
+
+<form id="form">
+
+  <!-- ── Aula destino ───────────────────────────────────────────────────────── -->
+  <div class="card mb-4">
+    <div class="card-body p-4">
+      <h6 class="fw-bold mb-3">Aula destino</h6>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+          <label class="form-label">Aula global <span class="text-muted small">(opcional — fallback para filas sin aula)</span></label>
+          <input type="text" name="course_shortname" id="course-sn"
+                 class="form-control form-control-sm"
+                 placeholder="SAP_2026_PROG1_A  ·  1481  ·  https://moodle.miinstitucion.edu/user/index.php?id=1481">
+          <div class="form-text text-muted">
+            Shortname, ID numérico o URL. Se usa cuando la fila no tiene aula propia.
+            <span id="course-parsed" class="ms-2 fw-semibold"></span>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Rol a asignar <span class="text-danger">*</span></label>
+          <select name="role" class="form-select form-select-sm" required>
+            <option value="" disabled>Seleccioná un rol…</option>
+            {% for r in roles %}
+            <option value="{{ r }}"{% if r == "Estudiante" %} selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text text-muted">Rol que tendrá el usuario en el aula.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Lista de usuarios ──────────────────────────────────────────────────── -->
+  <div class="card mb-4">
+    <div class="card-body p-4">
+
+      <!-- Pegar desde Excel -->
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Pegar desde Excel</label>
+        <textarea id="excel-paste-area" class="form-control form-control-sm font-monospace"
+                  rows="4"
+                  placeholder="Pegá acá las filas copiadas de Excel (Ctrl+V).&#10;Columnas: DNI · Apellido · Nombre · Mail · Aula  (la columna Aula es opcional)&#10;&#10;Se procesa automáticamente al pegar."
+                  style="resize:vertical;font-size:12px;"></textarea>
+        <div class="d-flex align-items-center gap-2 mt-2">
+          <button type="button" class="btn btn-outline-primary btn-sm btn-pill px-3"
+                  onclick="importFromPasteArea()">↓ Agregar a tabla</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm btn-pill"
+                  onclick="document.getElementById('excel-paste-area').value=''">Limpiar área</button>
+          <span id="paste-preview" class="text-muted small"></span>
+        </div>
+      </div>
+      <hr class="my-3">
+
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">
+          Usuarios <span id="row-count" class="badge bg-secondary ms-2">0</span>
+        </h6>
+        <button type="button" class="btn btn-outline-primary btn-sm btn-pill px-3"
+                onclick="addRow()">+ Agregar usuario</button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle mb-0" id="users-table">
+          <thead class="table-dark">
+            <tr>
+              <th style="min-width:130px">DNI <span class="text-danger">*</span></th>
+              <th style="min-width:160px">Apellido <span class="text-muted small">(solo visual)</span></th>
+              <th style="min-width:160px">Nombre <span class="text-muted small">(solo visual)</span></th>
+              <th style="min-width:220px">Mail <span class="text-danger">*</span></th>
+              <th style="min-width:200px">Aula <span class="text-muted small">(opcional)</span></th>
+              <th class="status-col d-none" style="min-width:140px;text-align:center">Estado</th>
+              <th style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody id="users-body">
+            <!-- filas dinámicas -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="empty-msg" class="text-center text-muted py-4 small">
+        Presioná <strong>+ Agregar usuario</strong> o pegá directamente filas copiadas de Excel.<br>
+        Columnas esperadas: <code>DNI · Apellido · Nombre · Mail · Aula</code> (Aula opcional)
+      </div>
+
+      <div class="mt-3 border-top pt-3">
+        <label class="form-label small text-muted">
+          O importar desde CSV <span class="text-muted">(columnas: dni, apellido, nombre, mail, aula)</span>
+        </label>
+        <input type="file" id="csv-import" accept=".csv"
+               class="form-control form-control-sm" style="max-width:340px">
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Acciones ────────────────────────────────────────────────────────────── -->
+  <div class="d-flex gap-3 align-items-center flex-wrap mb-4">
+    <button type="submit" id="btn-run" class="btn btn-pill px-4 fw-semibold"
+            style="background:rgb(13,202,240);color:white;border:none;">
+      ▶ Matricular
+    </button>
+    <div class="form-check form-switch mb-0">
+      <input class="form-check-input" type="checkbox" id="dry-run-toggle">
+      <label class="form-check-label small" for="dry-run-toggle">Modo simulación (dry-run)</label>
+    </div>
+    <button type="button" class="btn btn-outline-secondary btn-sm btn-pill"
+            onclick="clearTable()">Limpiar tabla</button>
+    <div id="run-msg" class="text-muted small d-none"></div>
+  </div>
+
+  <input type="hidden" name="users_json" id="users_json">
+  <input type="hidden" name="mode"       id="mode-hidden">
+</form>
+
+<!-- ── Panel de log SSE ────────────────────────────────────────────────────── -->
+<div id="log-panel" class="d-none">
+  <div class="card">
+    <div class="card-body p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-semibold small">Salida en tiempo real</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm btn-pill"
+                onclick="clearLog()">Limpiar</button>
+      </div>
+      <pre id="log-output"
+           style="background:#1e1e1e;color:#d4d4d4;border-radius:8px;padding:12px;
+                  font-size:12px;max-height:320px;overflow-y:auto;white-space:pre-wrap;
+                  word-break:break-all;"></pre>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+// ── Pegar en textarea desde Excel ────────────────────────────────────────────
+const pasteArea = document.getElementById('excel-paste-area');
+const pastePreview = document.getElementById('paste-preview');
+
+function parsePasteText(text) {
+  return text.trimEnd().split('\n')
+    .map(r => r.split('\t').map(c => c.trim()))
+    .filter(r => r.some(c => c));
+}
+
+pasteArea.addEventListener('paste', function() {
+  // El contenido tarda un tick en llegar al textarea
+  setTimeout(() => {
+    const rows = parsePasteText(pasteArea.value);
+    if (rows.length > 0) {
+      pastePreview.textContent = `${rows.length} fila(s) detectada(s) — presioná "Agregar a tabla"`;
+    } else {
+      pastePreview.textContent = '';
+    }
+  }, 50);
+});
+
+pasteArea.addEventListener('input', function() {
+  const rows = parsePasteText(pasteArea.value);
+  pastePreview.textContent = rows.length > 0 ? `${rows.length} fila(s)` : '';
+});
+
+function importFromPasteArea() {
+  const text = pasteArea.value;
+  if (!text.trim()) return;
+
+  const rows = parsePasteText(text);
+  if (!rows.length) { alert('No se detectaron filas para importar.'); return; }
+
+  rows.forEach(cols => {
+    const dni      = cols[0] || '';
+    const apellido = cols[1] || '';
+    const nombre   = cols[2] || '';
+    const mail     = cols[3] || '';
+    const aula     = cols[4] || '';
+    if (dni || mail) addRow(dni, apellido, nombre, mail, aula);
+  });
+
+  pasteArea.value = '';
+  pastePreview.textContent = '';
+}
+
+// ── Detector de tipo de aula ──────────────────────────────────────────────────
+document.getElementById('course-sn').addEventListener('input', function() {
+  const val = this.value.trim();
+  const badge = document.getElementById('course-parsed');
+  if (!val) { badge.textContent = ''; return; }
+
+  const urlMatch = val.match(/[?&]id=(\d+)/);
+  if (urlMatch) {
+    badge.innerHTML = `<span class="text-success">→ ID detectado: <code>${urlMatch[1]}</code></span>`;
+  } else if (/^\d+$/.test(val)) {
+    badge.innerHTML = `<span class="text-info">→ ID numérico: <code>${val}</code></span>`;
+  } else {
+    badge.innerHTML = `<span class="text-primary">→ Shortname: <code>${val}</code></span>`;
+  }
+});
+
+// ── Pegar desde Excel ─────────────────────────────────────────────────────────
+const COL_CLASSES_M = ['.dni-input', '.apellido-input', '.nombre-input', '.mail-input', '.aula-input'];
+
+document.getElementById('users-body').addEventListener('paste', function(e) {
+  const target = e.target;
+  if (!target.matches('input')) return;
+
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!text.includes('\t') && !text.includes('\n')) return;
+
+  e.preventDefault();
+
+  const colIdx = COL_CLASSES_M.findIndex(cls => target.classList.contains(cls.slice(1)));
+  const startCol = colIdx >= 0 ? colIdx : 0;
+
+  const rows = text.trimEnd().split('\n').map(r => r.split('\t').map(c => c.trim()));
+
+  const allRows = Array.from(document.querySelectorAll('#users-body tr'));
+  const pasteRowIdx = allRows.indexOf(target.closest('tr'));
+  const startRowIdx = pasteRowIdx >= 0 ? pasteRowIdx : allRows.length;
+
+  rows.forEach((cols, ri) => {
+    const tableRowIdx = startRowIdx + ri;
+    let tr;
+    if (tableRowIdx < allRows.length) {
+      tr = allRows[tableRowIdx];
+    } else {
+      addRow();
+      const updated = document.querySelectorAll('#users-body tr');
+      tr = updated[updated.length - 1];
+    }
+    cols.forEach((val, ci) => {
+      const colClass = COL_CLASSES_M[startCol + ci];
+      if (!colClass) return;
+      const input = tr.querySelector(colClass);
+      if (input) input.value = val;
+    });
+  });
+
+  updateCount();
+});
+
+// ── Tabla dinámica ────────────────────────────────────────────────────────────
+function addRow(dni='', apellido='', nombre='', mail='', aula='') {
+  const tbody = document.getElementById('users-body');
+  document.getElementById('empty-msg').style.display = 'none';
+
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" class="form-control form-control-sm dni-input"
+               value="${esc(dni)}" placeholder="12345678"></td>
+    <td><input type="text" class="form-control form-control-sm apellido-input text-muted"
+               value="${esc(apellido)}" placeholder="García"></td>
+    <td><input type="text" class="form-control form-control-sm nombre-input text-muted"
+               value="${esc(nombre)}" placeholder="Juan"></td>
+    <td><input type="text" class="form-control form-control-sm mail-input"
+               value="${esc(mail)}" placeholder="juan@mail.com"></td>
+    <td><input type="text" class="form-control form-control-sm aula-input"
+               value="${esc(aula)}" placeholder="SAP_2026_PROG1_A"></td>
+    <td class="status-col d-none text-center">
+      <span class="status-badge text-muted small">—</span>
+    </td>
+    <td class="text-center">
+      <button type="button" class="btn btn-outline-danger btn-sm"
+              onclick="this.closest('tr').remove(); updateCount()">✕</button>
+    </td>`;
+  tbody.appendChild(tr);
+  updateCount();
+  tr.querySelector('.dni-input').focus();
+}
+
+function clearTable() {
+  document.getElementById('users-body').innerHTML = '';
+  document.getElementById('empty-msg').style.display = '';
+  updateCount();
+  hideStatusCol();
+}
+
+function updateCount() {
+  const n = document.querySelectorAll('#users-body tr').length;
+  document.getElementById('row-count').textContent = n;
+  document.getElementById('empty-msg').style.display = n ? 'none' : '';
+}
+
+function esc(s) {
+  return (s || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function getRows() {
+  return Array.from(document.querySelectorAll('#users-body tr'))
+    .map(tr => ({
+      mail:     tr.querySelector('.mail-input').value.trim(),
+      username: tr.querySelector('.dni-input').value.trim(),
+      course:   tr.querySelector('.aula-input').value.trim(),
+    }))
+    .filter(r => r.mail || r.username);
+}
+
+// ── Columna de estado ─────────────────────────────────────────────────────────
+function showStatusCol() {
+  document.querySelectorAll('.status-col').forEach(el => el.classList.remove('d-none'));
+}
+function hideStatusCol() {
+  document.querySelectorAll('.status-col').forEach(el => el.classList.add('d-none'));
+}
+function resetStatuses() {
+  document.querySelectorAll('#users-body .status-badge').forEach(b => {
+    b.innerHTML = '<span class="text-muted">⏳</span>';
+  });
+}
+
+function normUser(val) {
+  const clean = (val || '').replace(/[\s.\-]/g, '');
+  return /^\d+$/.test(clean) ? clean : clean.toLowerCase();
+}
+
+function updateRowStatus(sid, status) {
+  document.querySelectorAll('#users-body tr').forEach(tr => {
+    const mail = tr.querySelector('.mail-input').value.trim().toLowerCase();
+    const raw  = tr.querySelector('.dni-input').value.trim();
+    if (mail === sid.toLowerCase() || normUser(raw) === sid || raw === sid) {
+      const badge = tr.querySelector('.status-badge');
+      if      (status === 'procesando')    badge.innerHTML = '<span class="text-secondary">⏳ Procesando…</span>';
+      else if (status === 'matriculado')   badge.innerHTML = '<span class="text-success fw-semibold">✅ Matriculado</span>';
+      else if (status === 'ya_matriculado')badge.innerHTML = '<span class="text-info fw-semibold">🔄 Ya matriculado</span>';
+      else if (status === 'no_encontrado') badge.innerHTML = '<span class="text-danger fw-semibold">❌ No encontrado</span>';
+      else if (status === 'dry-run')       badge.innerHTML = '<span class="text-warning fw-semibold">🔎 Dry-run</span>';
+      else if (status === 'error')         badge.innerHTML = '<span class="text-danger fw-semibold">❌ Error</span>';
+    }
+  });
+}
+
+// ── Importar CSV ──────────────────────────────────────────────────────────────
+document.getElementById('csv-import').addEventListener('change', function() {
+  const file = this.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const lines = e.target.result.split('\n').map(l => l.trim()).filter(l => l);
+    if (!lines.length) return;
+
+    const firstLower = lines[0].toLowerCase();
+    const hasHeader  = firstLower.includes('mail') || firstLower.includes('dni') || firstLower.includes('apellido');
+    const cols       = hasHeader ? lines[0].toLowerCase().split(',').map(c => c.replace(/^\"|\"$/g,'').trim()) : null;
+
+    let dniCol = -1, apellidoCol = -1, nombreCol = -1, mailCol = -1, aulaCol = -1;
+    if (cols) {
+      dniCol      = cols.findIndex(c => c === 'dni' || c === 'username');
+      apellidoCol = cols.findIndex(c => c.includes('apellido'));
+      nombreCol   = cols.findIndex(c => c === 'nombre' || c === 'name');
+      mailCol     = cols.findIndex(c => c.includes('mail') || c.includes('email'));
+      aulaCol     = cols.findIndex(c => c === 'aula' || c === 'shortname' || c === 'course');
+    }
+    // Sin encabezado: asumir orden DNI, Apellido, Nombre, Mail, Aula
+    if (!hasHeader) { dniCol = 0; apellidoCol = 1; nombreCol = 2; mailCol = 3; aulaCol = 4; }
+
+    const start = hasHeader ? 1 : 0;
+    for (let i = start; i < lines.length; i++) {
+      const parts = lines[i].split(',').map(c => c.replace(/^\"|\"$/g,'').trim());
+      const d = dniCol      >= 0 ? (parts[dniCol]      || '') : '';
+      const a = apellidoCol >= 0 ? (parts[apellidoCol] || '') : '';
+      const n = nombreCol   >= 0 ? (parts[nombreCol]   || '') : '';
+      const m = mailCol     >= 0 ? (parts[mailCol]     || '') : '';
+      const au = aulaCol    >= 0 ? (parts[aulaCol]     || '') : '';
+      if (d || m) addRow(d, a, n, m, au);
+    }
+  };
+  reader.readAsText(file, 'UTF-8');
+  this.value = '';
+});
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+const logEl = () => document.getElementById('log-output');
+function appendLog(line) {
+  const el = logEl();
+  el.textContent += line + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog() { logEl().textContent = ''; }
+
+// ── Submit ────────────────────────────────────────────────────────────────────
+document.getElementById('form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+
+  const globalCourse = document.getElementById('course-sn').value.trim();
+  const rows = getRows();
+  if (!rows.length) {
+    alert('Agregá al menos un usuario antes de ejecutar.');
+    return;
+  }
+
+  // Validar que cada fila tenga aula (propia o global)
+  const sinAula = rows.filter(r => !r.course && !globalCourse);
+  if (sinAula.length) {
+    const ids = sinAula.map(r => r.mail || r.username).join(', ');
+    alert(`Estos usuarios no tienen aula asignada y no hay aula global:\n${ids}`);
+    return;
+  }
+
+  document.getElementById('users_json').value = JSON.stringify(rows);
+  document.getElementById('mode-hidden').value =
+    document.getElementById('dry-run-toggle').checked ? 'dry-run' : '';
+
+  const btn = document.getElementById('btn-run');
+  const msg = document.getElementById('run-msg');
+  btn.disabled = true;
+  btn.textContent = 'Matriculando…';
+  msg.classList.add('d-none');
+
+  showStatusCol();
+  resetStatuses();
+  document.getElementById('log-panel').classList.remove('d-none');
+  clearLog();
+
+  try {
+    const fd = new FormData(this);
+    const resp = await fetch('/matricular/execute', { method: 'POST', body: fd });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      alert('Error: ' + (err.error || resp.statusText));
+      btn.disabled = false;
+      btn.textContent = '▶ Matricular';
+      return;
+    }
+
+    const { job_id } = await resp.json();
+    const es = new EventSource(`/stream/${job_id}`);
+
+    es.onmessage = function(ev) {
+      const line = ev.data;
+      appendLog(line);
+
+      if (line.includes('MATRICULA_STATUS:')) {
+        const raw   = line.split('MATRICULA_STATUS:').pop();
+        const parts = raw.split(':');
+        if (parts.length >= 2) updateRowStatus(parts[0], parts[1]);
+      }
+    };
+
+    es.addEventListener('done', function(ev) {
+      es.close();
+      const code = parseInt(ev.data.split('|')[0]);
+      btn.disabled = false;
+      btn.textContent = '▶ Matricular';
+      if (code === 0) {
+        msg.textContent = '✅ Proceso completado.';
+        msg.className = 'text-success small';
+      } else {
+        msg.textContent = '⚠️ Proceso finalizado con errores. Revisá el log.';
+        msg.className = 'text-warning small';
+      }
+      msg.classList.remove('d-none');
+    });
+
+    es.onerror = function() {
+      es.close();
+      appendLog('--- conexión cerrada ---');
+      btn.disabled = false;
+      btn.textContent = '▶ Matricular';
+    };
+
+  } catch (err) {
+    alert('Error de red: ' + err);
+    btn.disabled = false;
+    btn.textContent = '▶ Matricular';
+  }
+});
+</script>
+{% endblock %}

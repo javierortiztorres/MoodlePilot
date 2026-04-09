@@ -1,0 +1,7 @@
+# Rutas de categorías de ejemplo
+# Formato: Nivel1 / Nivel2 / Nivel3
+# Las categorías de primer nivel deben coincidir con las existentes en tu Moodle
+
+Facultad de Ingeniería / Año 2024
+Facultad de Ingeniería / Año 2024 / Primer Cuatrimestre
+Facultad de Ciencias Económicas / Año 2024 / Segundo Cuatrimestre

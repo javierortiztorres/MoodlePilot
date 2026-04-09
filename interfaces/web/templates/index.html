@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %} — Panel de control{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4">
+  <div>
+    <h4 class="mb-0 fw-bold">Panel de control</h4>
+    <p class="text-muted small mb-0">Seleccioná la automatización que querés ejecutar</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  {% set colors = {
+    'primary':   ('rgb(13,110,253)',  '#e8f0fe'),
+    'success':   ('rgb(25,135,84)',   '#e6f4ea'),
+    'warning':   ('rgb(255,193,7)',   '#fff8e1'),
+    'info':      ('rgb(13,202,240)',  '#e0f7fa'),
+    'secondary': ('rgb(108,117,125)', '#f1f3f4')
+  } %}
+
+  {% for id, auto in automations.items() %}
+  {% set fg, bg = colors[auto.color] %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:{{ bg }};">
+            {{ auto.icon }}
+          </div>
+          <h5 class="card-title fw-bold mb-0">{{ auto.title }}</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">{{ auto.description }}</p>
+        <a href="{% if id == 'users' %}/usuarios{% elif id == 'enrollments' %}/matricular{% elif id == 'categories' %}/categorias{% else %}/automation/{{ id }}{% endif %}"
+           class="btn btn-pill mt-3 fw-semibold"
+           style="background:{{ fg }};color:white;border:none;">
+          Ejecutar →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- Tarjeta especial: Duplicar aulas (lote) -->
+  {% if rol == 'admin' or mis_permisos.get('3', False) %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:#fff3cd;">
+            📋
+          </div>
+          <h5 class="card-title fw-bold mb-0">Duplicar aulas (lote)</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">
+          Pegá una tabla desde Excel con fullname, shortname, templatecourse y categoría, y ejecuta la duplicación en lote.
+        </p>
+        <a href="/duplicar-masivo" class="btn btn-pill mt-3 fw-semibold"
+           style="background:rgb(255,193,7);color:#000;border:none;">
+          Ejecutar →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Tarjeta especial: Verificar matrícula -->
+  {% if rol == 'admin' or mis_permisos.get('4', False) %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:#e0f7fa;">
+            🔍
+          </div>
+          <h5 class="card-title fw-bold mb-0">Verificar matrícula</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">
+          Comprobá si uno o varios alumnos están matriculados en un aula. Búsqueda individual o masiva pegando desde Excel.
+        </p>
+        <a href="/verificar-matricula" class="btn btn-pill mt-3 fw-semibold"
+           style="background:rgb(13,202,240);color:white;border:none;">
+          Verificar →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Tarjeta especial: Planilla de alta de aulas -->
+  {% if rol == 'admin' or mis_permisos.get('5', False) %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:#fce8ff;">
+            📄
+          </div>
+          <h5 class="card-title fw-bold mb-0">Crear planilla de aulas</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">
+          Genera el Excel de alta de aulas en el formato del proveedor, con el aula modelo pre-completada.
+        </p>
+        <a href="/planilla" class="btn btn-pill mt-3 fw-semibold"
+           style="background:rgb(147,51,234);color:white;border:none;">
+          Crear planilla →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Tarjeta especial: Planilla de participantes -->
+  {% if rol == 'admin' or mis_permisos.get('5', False) %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:#e8f5e9;">
+            👥
+          </div>
+          <h5 class="card-title fw-bold mb-0">Crear planilla de participantes</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">
+          Genera el Excel de alta de participantes en formato Moodle: una fila por persona × aula, con transformaciones automáticas de DNI, apellido y nombre.
+        </p>
+        <a href="/planilla-participantes" class="btn btn-pill mt-3 fw-semibold"
+           style="background:rgb(34,139,34);color:white;border:none;">
+          Crear planilla →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Tarjeta especial: Configuración (solo admin) -->
+  {% if rol == 'admin' %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card card-hover h-100">
+      <div class="card-body d-flex flex-column p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="rounded-3 d-flex align-items-center justify-content-center fs-3"
+               style="width:52px;height:52px;background:#f0f0f0;">
+            🔧
+          </div>
+          <h5 class="card-title fw-bold mb-0">Configuración</h5>
+        </div>
+        <p class="card-text text-muted small flex-grow-1">
+          Configurá la URL, usuario y contraseña de Moodle, el nombre de la institución y los catálogos de aulas modelo.
+        </p>
+        <a href="/configuracion" class="btn btn-pill mt-3 fw-semibold"
+           style="background:rgb(100,100,100);color:white;border:none;">
+          Configurar →
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

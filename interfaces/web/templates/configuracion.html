@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %} — Configuración{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-3">
+  <div>
+    <h4 class="mb-0 fw-bold">⚙️ Configuración</h4>
+    <p class="text-muted small mb-0">Conexión a Moodle y parámetros del sistema</p>
+  </div>
+  <a href="/" class="btn btn-sm btn-outline-secondary ms-auto">← Volver al panel</a>
+</div>
+
+{% if success %}
+<div class="alert alert-success py-2">{{ success }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger py-2">{{ error }}</div>
+{% endif %}
+
+<form method="POST" action="/configuracion" id="cfgForm">
+
+  <!-- ── Conexión a Moodle ── -->
+  <div class="card mb-4">
+    <div class="card-header fw-semibold" style="background:#e8f0fe;">🌐 Conexión a Moodle</div>
+    <div class="card-body row g-3">
+      <div class="col-md-12">
+        <label class="form-label">URL de Moodle</label>
+        <input type="url" name="MOODLE_URL" class="form-control"
+               placeholder="https://moodle.miinstitucion.edu"
+               value="{{ cfg.get('MOODLE_URL', '') }}">
+        <div class="form-text">Sin barra final. Ej: <code>https://moodle.miinstitucion.edu</code></div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Usuario Moodle</label>
+        <input type="text" name="MOODLE_USER" class="form-control"
+               value="{{ cfg.get('MOODLE_USER', '') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Contraseña Moodle</label>
+        <input type="password" name="MOODLE_PASSWORD" class="form-control"
+               placeholder="(dejar vacío para no cambiar)"
+               autocomplete="new-password">
+        {% if cfg.get('MOODLE_PASSWORD') %}
+        <div class="form-text text-success">✓ Contraseña guardada</div>
+        {% endif %}
+      </div>
+      <div class="col-12">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="btnTest">
+          🔌 Probar conexión
+        </button>
+        <span id="testResult" class="ms-3 small"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Institución ── -->
+  <div class="card mb-4">
+    <div class="card-header fw-semibold" style="background:#e6f4ea;">🏫 Institución</div>
+    <div class="card-body row g-3">
+      <div class="col-md-8">
+        <label class="form-label">Nombre de la institución</label>
+        <input type="text" name="INSTITUTION_NAME" class="form-control"
+               placeholder="Mi Universidad / Institución"
+               value="{{ cfg.get('INSTITUTION_NAME', '') }}">
+        <div class="form-text">Se muestra en el encabezado de la interfaz.</div>
+      </div>
+      <div class="col-md-12">
+        <label class="form-label">Contraseña de administrador (UI web)</label>
+        <input type="password" name="ADMIN_PASSWORD" class="form-control"
+               placeholder="(dejar vacío para no cambiar)"
+               autocomplete="new-password">
+        {% if cfg.get('ADMIN_PASSWORD') %}
+        <div class="form-text text-success">✓ Contraseña guardada</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Navegador ── -->
+  <div class="card mb-4">
+    <div class="card-header fw-semibold" style="background:#fff3cd;">🖥️ Navegador (Playwright)</div>
+    <div class="card-body row g-3">
+      <div class="col-md-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="HEADLESS" value="1" id="headlessToggle"
+                 {% if cfg.get('HEADLESS', False) %}checked{% endif %}>
+          <label class="form-check-label" for="headlessToggle">Modo headless (sin ventana)</label>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="CHROMIUM_NO_SANDBOX" value="1" id="sandboxToggle"
+                 {% if cfg.get('CHROMIUM_NO_SANDBOX', False) %}checked{% endif %}>
+          <label class="form-check-label" for="sandboxToggle">--no-sandbox (Docker/Linux)</label>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Slow Mo (ms entre acciones)</label>
+        <input type="number" name="SLOW_MO" class="form-control" min="0" max="5000"
+               value="{{ cfg.get('SLOW_MO', 300) }}">
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Unidades Académicas ── -->
+  <div class="card mb-4">
+    <div class="card-header fw-semibold" style="background:#fce8ff;">🏛️ Unidades Académicas</div>
+    <div class="card-body">
+      <label class="form-label">Una UA por línea</label>
+      <textarea name="UNIDADES_ACADEMICAS" class="form-control font-monospace" rows="10"
+                placeholder="Facultad de Ingeniería&#10;Facultad de Medicina&#10;Sede Norte">{{ unidades_academicas | join('\n') }}</textarea>
+      <div class="form-text">Se usan como opciones en la planilla de alta de aulas.</div>
+    </div>
+  </div>
+
+  <!-- ── Aulas Modelo ── -->
+  <div class="card mb-4">
+    <div class="card-header fw-semibold" style="background:#e0f7fa;">📚 Aulas Modelo</div>
+    <div class="card-body">
+      <p class="small text-muted mb-2">
+        Lista de aulas modelo para copiar. Cada entrada tiene <code>shortname</code>, <code>path</code> (categoría) y <code>fullname</code> (opcional).
+      </p>
+      <div class="row g-2 mb-1 text-muted" style="font-size:.73rem;font-weight:600;">
+        <div class="col-md-3">Shortname</div>
+        <div class="col-md-2">ID Moodle</div>
+        <div class="col-md-4">Ruta de categoría</div>
+        <div class="col-md-2">Nombre largo (opcional)</div>
+      </div>
+      <div id="aulasContainer">
+        {% for a in aulas_modelo %}
+        <div class="row g-2 mb-2 aula-row">
+          <div class="col-md-3">
+            <input type="text" class="form-control form-control-sm aula-sn" placeholder="Shortname" value="{{ a.shortname }}">
+          </div>
+          <div class="col-md-2">
+            <input type="number" class="form-control form-control-sm aula-id" placeholder="ej: 1682" min="1"
+                   value="{{ a.get('id', '') }}">
+          </div>
+          <div class="col-md-4">
+            <input type="text" class="form-control form-control-sm aula-path" placeholder="Ruta de categoría" value="{{ a.path }}">
+          </div>
+          <div class="col-md-2">
+            <input type="text" class="form-control form-control-sm aula-full" placeholder="Nombre largo (opcional)" value="{{ a.get('fullname', '') }}">
+          </div>
+          <div class="col-md-1">
+            <button type="button" class="btn btn-sm btn-outline-danger btn-remove-aula">✕</button>
+          </div>
+        </div>
+        {% endfor %}
+        {% if not aulas_modelo %}
+        <div class="row g-2 mb-2 aula-row">
+          <div class="col-md-3"><input type="text" class="form-control form-control-sm aula-sn" placeholder="Shortname"></div>
+          <div class="col-md-2"><input type="number" class="form-control form-control-sm aula-id" placeholder="ej: 1682" min="1"></div>
+          <div class="col-md-4"><input type="text" class="form-control form-control-sm aula-path" placeholder="Ruta de categoría"></div>
+          <div class="col-md-2"><input type="text" class="form-control form-control-sm aula-full" placeholder="Nombre largo (opcional)"></div>
+          <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn-remove-aula">✕</button></div>
+        </div>
+        {% endif %}
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-success mt-2" id="btnAddAula">+ Agregar aula</button>
+      <input type="hidden" name="AULAS_MODELO_JSON" id="aulasModeloJson">
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 mb-5">
+    <button type="submit" class="btn btn-primary px-4">💾 Guardar configuración</button>
+    <a href="/" class="btn btn-outline-secondary">Cancelar</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Probar conexión ──────────────────────────────────────────────────────────
+document.getElementById('btnTest').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTest');
+  const res = document.getElementById('testResult');
+  btn.disabled = true;
+  res.textContent = 'Conectando…';
+  res.className = 'ms-3 small text-muted';
+
+  const payload = {
+    MOODLE_URL:      document.querySelector('[name=MOODLE_URL]').value.trim(),
+    MOODLE_USER:     document.querySelector('[name=MOODLE_USER]').value.trim(),
+    MOODLE_PASSWORD: document.querySelector('[name=MOODLE_PASSWORD]').value.trim(),
+  };
+
+  try {
+    const r = await fetch('/configuracion/test', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    res.textContent = data.message;
+    res.className = 'ms-3 small ' + (data.ok ? 'text-success fw-semibold' : 'text-danger fw-semibold');
+  } catch (e) {
+    res.textContent = 'Error de red: ' + e;
+    res.className = 'ms-3 small text-danger';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ── Aulas Modelo ─────────────────────────────────────────────────────────────
+function buildAulaRow() {
+  const row = document.createElement('div');
+  row.className = 'row g-2 mb-2 aula-row';
+  row.innerHTML = `
+    <div class="col-md-3"><input type="text" class="form-control form-control-sm aula-sn" placeholder="Shortname"></div>
+    <div class="col-md-2"><input type="number" class="form-control form-control-sm aula-id" placeholder="ej: 1682" min="1"></div>
+    <div class="col-md-4"><input type="text" class="form-control form-control-sm aula-path" placeholder="Ruta de categoría"></div>
+    <div class="col-md-2"><input type="text" class="form-control form-control-sm aula-full" placeholder="Nombre largo (opcional)"></div>
+    <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn-remove-aula">✕</button></div>`;
+  return row;
+}
+
+document.getElementById('btnAddAula').addEventListener('click', () => {
+  document.getElementById('aulasContainer').appendChild(buildAulaRow());
+});
+
+document.getElementById('aulasContainer').addEventListener('click', e => {
+  if (e.target.classList.contains('btn-remove-aula')) {
+    e.target.closest('.aula-row').remove();
+  }
+});
+
+// Serializar a JSON hidden antes de enviar
+document.getElementById('cfgForm').addEventListener('submit', () => {
+  const rows = [...document.querySelectorAll('.aula-row')].map(r => {
+    const idVal = r.querySelector('.aula-id').value.trim();
+    const obj = {
+      shortname: r.querySelector('.aula-sn').value.trim(),
+      path:      r.querySelector('.aula-path').value.trim(),
+      fullname:  r.querySelector('.aula-full').value.trim(),
+    };
+    if (idVal) obj.id = parseInt(idVal, 10);
+    return obj;
+  }).filter(r => r.shortname || r.path);
+  document.getElementById('aulasModeloJson').value = JSON.stringify(rows);
+});
+</script>
+{% endblock %}

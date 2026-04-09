@@ -1,0 +1,984 @@
+{% extends "base.html" %}
+{% block title %} — Verificar matrícula{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/" class="btn btn-outline-secondary btn-sm btn-pill px-3">← Volver</a>
+  <div>
+    <h4 class="mb-0 fw-bold">🔍 Verificar matrícula</h4>
+    <p class="text-muted small mb-0">Comprobá si uno o varios alumnos están matriculados en una o más aulas</p>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <!-- ── Panel izquierdo ────────────────────────────────────────────────────── -->
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-body p-4">
+
+        <!-- Tabs -->
+        <ul class="nav nav-pills mb-4" id="mode-tabs">
+          <li class="nav-item me-1">
+            <button class="nav-link active" id="tab-single" onclick="switchMode('single')">
+              🔎 Individual
+            </button>
+          </li>
+          <li class="nav-item me-1">
+            <button class="nav-link" id="tab-batch" onclick="switchMode('batch')">
+              📋 Masivo (lote)
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-users" onclick="switchMode('users')">
+              👤 Usuarios
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-courses" onclick="switchMode('courses')">
+              📚 Aulas del alumno
+            </button>
+          </li>
+        </ul>
+
+        <!-- ── Pane Individual ────────────────────────────────────────────── -->
+        <div id="pane-single">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Aula <span class="text-danger">*</span></label>
+            <input type="text" id="single-course" class="form-control form-control-sm"
+                   placeholder="SAP_2026_PROG1_A  ·  1481  ·  https://…?id=1481">
+            <div class="form-text"><span id="single-course-badge"></span></div>
+          </div>
+
+          <label class="form-label fw-semibold">Identificador del alumno</label>
+          <input type="text" id="single-identifier" class="form-control form-control-sm mb-1"
+                 placeholder="juan@mail.com  ·  12345678">
+          <div class="form-text text-muted mb-3">Mail (preferido) o DNI/username del alumno.</div>
+
+          <button type="button" id="btn-single"
+                  class="btn btn-pill px-4 fw-semibold"
+                  style="background:rgb(13,202,240);color:white;border:none;"
+                  onclick="executeSingle()">
+            Verificar
+          </button>
+
+          <div id="single-result" class="d-none mt-4 p-3 rounded-3 text-center"></div>
+        </div>
+
+        <!-- ── Pane Masivo ─────────────────────────────────────────────────── -->
+        <div id="pane-batch" class="d-none">
+
+          <!-- Aulas a verificar -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Aulas a verificar</label>
+            <div id="aulas-list" class="d-flex flex-column gap-2 mb-2"></div>
+            <button type="button" class="btn btn-outline-success btn-sm btn-pill px-3"
+                    onclick="addAula()">+ Agregar aula</button>
+          </div>
+
+          <!-- Alumnos -->
+          <div class="mb-1">
+            <label class="form-label fw-semibold">Alumnos</label>
+            <p class="text-muted small mb-2">
+              Pegá desde Excel. Columnas:<br>
+              <code>DNI · Apellido · Nombre · Mail</code> (4 cols)<br>
+              o <code>mail · username/DNI</code> (2 cols)
+            </p>
+          </div>
+
+          <textarea id="paste-area" class="form-control font-monospace mb-3"
+                    rows="5" spellcheck="false"
+                    placeholder="Pegá aquí el contenido copiado desde Excel..."></textarea>
+
+          <!-- Vista previa -->
+          <div id="preview-wrap" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small">
+                <span id="row-count">0</span> alumnos cargados
+              </span>
+              <button type="button" class="btn btn-outline-secondary btn-sm btn-pill px-3"
+                      onclick="clearBatch()">Limpiar</button>
+            </div>
+
+            <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+              <table class="table table-bordered table-sm align-middle mb-0" style="font-size:.77rem;">
+                <thead id="preview-head" class="table-dark" style="position:sticky;top:0">
+                  <tr>
+                    <th>Mail</th>
+                    <th>DNI</th>
+                    <th>Apellido y Nombre</th>
+                    <!-- columnas de aulas dinámicas -->
+                  </tr>
+                </thead>
+                <tbody id="preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="empty-hint" class="text-muted text-center small py-2">
+            La vista previa aparece al pegar los datos.
+          </div>
+
+          <!-- Acciones -->
+          <div class="mt-3 pt-3 border-top d-flex flex-wrap gap-3 align-items-center">
+            <button type="button" id="btn-batch"
+                    class="btn btn-pill px-4 fw-semibold"
+                    style="background:rgb(13,202,240);color:white;border:none;"
+                    onclick="executeBatch()" disabled>
+              Verificar todos
+            </button>
+            <a id="btn-download" class="btn btn-success btn-pill px-4 fw-semibold d-none"
+               target="_blank">
+              📥 Descargar Excel
+            </a>
+          </div>
+        </div>
+
+        <!-- ── Pane Usuarios ───────────────────────────────────────────────── -->
+        <div id="pane-users" class="d-none">
+          <p class="text-muted small mb-2">
+            Verificá si los alumnos tienen cuenta en Moodle.<br>
+            Pegá desde Excel: <code>DNI · Apellido · Nombre · Mail</code>
+          </p>
+
+          <textarea id="users-paste-area" class="form-control font-monospace mb-3"
+                    rows="6" spellcheck="false"
+                    placeholder="Pegá aquí el contenido copiado desde Excel..."></textarea>
+
+          <!-- Vista previa -->
+          <div id="users-preview-wrap" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small">
+                <span id="users-row-count">0</span> alumnos cargados
+              </span>
+              <button type="button" class="btn btn-outline-secondary btn-sm btn-pill px-3"
+                      onclick="clearUsers()">Limpiar</button>
+            </div>
+            <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+              <table class="table table-bordered table-sm align-middle mb-0" style="font-size:.77rem;">
+                <thead class="table-dark" style="position:sticky;top:0">
+                  <tr>
+                    <th>DNI / Username</th>
+                    <th>Mail</th>
+                    <th>Apellido y Nombre</th>
+                    <th class="text-center" style="width:110px">Estado</th>
+                  </tr>
+                </thead>
+                <tbody id="users-preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="users-empty-hint" class="text-muted text-center small py-2">
+            La vista previa aparece al pegar los datos.
+          </div>
+
+          <div class="mt-3 pt-3 border-top">
+            <button type="button" id="btn-users"
+                    class="btn btn-pill px-4 fw-semibold"
+                    style="background:rgb(13,202,240);color:white;border:none;"
+                    onclick="executeCheckUsers()" disabled>
+              Verificar existencia
+            </button>
+          </div>
+        </div>
+
+        <!-- ── Pane Aulas del alumno ───────────────────────────────────────── -->
+        <div id="pane-courses" class="d-none">
+          <p class="text-muted small mb-2">
+            Para cada alumno buscá las aulas en las que está inscripto.<br>
+            Pegá desde Excel: <code>DNI · Apellido · Nombre · Mail</code>
+          </p>
+
+          <div class="mb-3 d-flex align-items-center gap-2">
+            <label class="form-label fw-semibold mb-0 flex-shrink-0">Filtrar por año</label>
+            <input type="text" id="courses-year" class="form-control form-control-sm"
+                   value="2026" style="max-width:90px" placeholder="2026">
+          </div>
+
+          <textarea id="courses-paste-area" class="form-control font-monospace mb-3"
+                    rows="6" spellcheck="false"
+                    placeholder="Pegá aquí el contenido copiado desde Excel..."></textarea>
+
+          <!-- Vista previa -->
+          <div id="courses-preview-wrap" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small">
+                <span id="courses-row-count">0</span> alumnos cargados
+              </span>
+              <button type="button" class="btn btn-outline-secondary btn-sm btn-pill px-3"
+                      onclick="clearCourses()">Limpiar</button>
+            </div>
+            <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+              <table class="table table-bordered table-sm align-middle mb-0" style="font-size:.77rem;">
+                <thead class="table-dark" style="position:sticky;top:0">
+                  <tr>
+                    <th>DNI / Username</th>
+                    <th>Apellido y Nombre</th>
+                    <th class="text-center" style="width:70px">Aulas</th>
+                    <th>Detalle</th>
+                  </tr>
+                </thead>
+                <tbody id="courses-preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="courses-empty-hint" class="text-muted text-center small py-2">
+            La vista previa aparece al pegar los datos.
+          </div>
+
+          <div class="mt-3 pt-3 border-top d-flex flex-wrap gap-3 align-items-center">
+            <button type="button" id="btn-courses"
+                    class="btn btn-pill px-4 fw-semibold"
+                    style="background:rgb(13,202,240);color:white;border:none;"
+                    onclick="executeUserCourses()" disabled>
+              Buscar aulas
+            </button>
+            <a id="btn-courses-download" class="btn btn-success btn-pill px-4 fw-semibold d-none"
+               target="_blank">
+              📥 Descargar Excel
+            </a>
+          </div>
+        </div>
+
+        <div id="alert-box" class="alert alert-danger d-none py-2 small rounded-3 mt-3"></div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Terminal ───────────────────────────────────────────────────────────── -->
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="terminal-header justify-content-between">
+        <div class="d-flex gap-2 align-items-center">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+          <span class="ms-2">Salida en tiempo real</span>
+        </div>
+        <span id="status-badge" class="badge rounded-pill bg-secondary">Esperando</span>
+      </div>
+      <div class="terminal" id="terminal">Completá los datos y presioná Verificar...</div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+let parsedRows  = [];   // [{mail, username, apellido, nombre}]
+let currentMode = 'single';
+let es          = null;
+let currentJobId = null;
+let cellMap     = {};   // {ident: {courseLabel: tdElement}}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────────
+function switchMode(mode) {
+  currentMode = mode;
+  ['single','batch','users','courses'].forEach(m => {
+    document.getElementById('pane-' + m).classList.toggle('d-none', mode !== m);
+    document.getElementById('tab-'  + m).classList.toggle('active', mode === m);
+  });
+  document.getElementById('alert-box').classList.add('d-none');
+}
+
+// ── Badge del aula (modo individual) ───────────────────────────────────────────
+document.getElementById('single-course').addEventListener('input', function() {
+  const val   = this.value.trim();
+  const badge = document.getElementById('single-course-badge');
+  if (!val) { badge.innerHTML = ''; return; }
+  const m = val.match(/[?&]id=(\d+)/);
+  if (m)                   badge.innerHTML = `<span class="text-success">→ ID: <code>${m[1]}</code></span>`;
+  else if (/^\d+$/.test(val)) badge.innerHTML = `<span class="text-info">→ ID numérico</span>`;
+  else                     badge.innerHTML = `<span class="text-primary">→ Shortname</span>`;
+});
+
+// ── Gestión dinámica de aulas (modo batch) ─────────────────────────────────────
+function addAula(value = '') {
+  const list = document.getElementById('aulas-list');
+  const div  = document.createElement('div');
+  div.className = 'aula-row d-flex gap-2 align-items-center';
+  div.innerHTML = `
+    <input type="text" class="form-control form-control-sm aula-input"
+           value="${esc(value)}"
+           placeholder="SAP_2026_PROG1_A  ·  1481  ·  https://…?id=1481">
+    <button type="button" class="btn btn-outline-danger btn-sm flex-shrink-0"
+            onclick="removeAula(this)" title="Quitar">✕</button>`;
+  div.querySelector('.aula-input').addEventListener('input', onAulasChanged);
+  list.appendChild(div);
+  div.querySelector('.aula-input').focus();
+  onAulasChanged();
+}
+
+function removeAula(btn) {
+  btn.closest('.aula-row').remove();
+  onAulasChanged();
+}
+
+function getAulas() {
+  return Array.from(document.querySelectorAll('.aula-input'))
+    .map(inp => inp.value.trim())
+    .filter(v => v)
+    .map(ref => ({ ref, label: ref }));
+}
+
+function onAulasChanged() {
+  rebuildPreviewColumns();
+  updateBatchBtn();
+}
+
+// ── Parseo del textarea ────────────────────────────────────────────────────────
+function parseText(text) {
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+  if (!lines.length) return [];
+
+  const firstLower = lines[0].toLowerCase();
+  const hasHeader  = firstLower.includes('mail') || firstLower.includes('dni')
+                     || firstLower.includes('username') || firstLower.includes('apellido');
+  const start = hasHeader ? 1 : 0;
+
+  const rows = [];
+  for (let i = start; i < lines.length; i++) {
+    const cols = lines[i].split('\t');
+    let mail = '', username = '', apellido = '', nombre = '';
+
+    if (cols.length >= 4) {
+      // DNI · Apellido · Nombre · Mail
+      username = (cols[0] || '').trim();
+      apellido = (cols[1] || '').trim();
+      nombre   = (cols[2] || '').trim();
+      mail     = (cols[3] || '').trim();
+    } else {
+      mail     = (cols[0] || '').trim();
+      username = (cols[1] || '').trim();
+    }
+
+    if (!mail && !username) continue;
+    rows.push({ mail, username, apellido, nombre });
+  }
+  return rows;
+}
+
+function esc(s) {
+  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Construcción de la tabla de preview ───────────────────────────────────────
+function rebuildPreviewColumns() {
+  const aulas  = getAulas();
+  const thead  = document.getElementById('preview-head');
+  const tr     = thead.querySelector('tr');
+
+  // Quitar columnas de aulas previas y re-agregar
+  tr.innerHTML = `
+    <th>Mail</th>
+    <th>DNI</th>
+    <th>Apellido y Nombre</th>`;
+  aulas.forEach(a => {
+    const th = document.createElement('th');
+    th.textContent = a.label;
+    th.style.maxWidth = '130px';
+    tr.appendChild(th);
+  });
+
+  // Reconstruir filas con las nuevas columnas
+  if (parsedRows.length) renderBatchPreview(parsedRows);
+}
+
+function renderBatchPreview(rows) {
+  const aulas  = getAulas();
+  const tbody  = document.getElementById('preview-body');
+  tbody.innerHTML = '';
+  cellMap = {};
+
+  rows.forEach(r => {
+    const ident = (r.mail || r.username || '').toLowerCase();
+    const tr    = document.createElement('tr');
+    const fullName = [r.apellido, r.nombre].filter(Boolean).join(', ');
+
+    tr.innerHTML = `
+      <td style="max-width:180px;word-break:break-all">${esc(r.mail)}</td>
+      <td><code class="text-muted">${esc(r.username)}</code></td>
+      <td class="text-muted small">${esc(fullName)}</td>`;
+
+    cellMap[ident] = {};
+    aulas.forEach(a => {
+      const td = document.createElement('td');
+      td.className = 'text-center';
+      td.innerHTML = '<span class="text-muted small">—</span>';
+      td.dataset.course = a.label;
+      tr.appendChild(td);
+      cellMap[ident][a.label] = td;
+    });
+
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('row-count').textContent = rows.length;
+}
+
+function updateBatchUI() {
+  const hasRows = parsedRows.length > 0;
+  document.getElementById('preview-wrap').classList.toggle('d-none', !hasRows);
+  document.getElementById('empty-hint').classList.toggle('d-none',   hasRows);
+  if (hasRows) renderBatchPreview(parsedRows);
+  updateBatchBtn();
+}
+
+function updateBatchBtn() {
+  const hasRows  = parsedRows.length > 0;
+  const hasAulas = getAulas().length > 0;
+  document.getElementById('btn-batch').disabled = !(hasRows && hasAulas);
+}
+
+document.getElementById('paste-area').addEventListener('paste', function() {
+  setTimeout(() => { parsedRows = parseText(this.value); updateBatchUI(); }, 0);
+});
+document.getElementById('paste-area').addEventListener('input', function() {
+  parsedRows = parseText(this.value);
+  updateBatchUI();
+});
+
+function clearBatch() {
+  document.getElementById('paste-area').value = '';
+  parsedRows = [];
+  updateBatchUI();
+  document.getElementById('extras-wrap') && document.getElementById('extras-wrap').classList.add('d-none');
+  document.getElementById('btn-download').classList.add('d-none');
+  terminal.textContent = 'Completá los datos y presioná Verificar...';
+  setStatus('Esperando', 'bg-secondary');
+}
+
+// ── Terminal ───────────────────────────────────────────────────────────────────
+const terminal = document.getElementById('terminal');
+const badge    = document.getElementById('status-badge');
+const alertBox = document.getElementById('alert-box');
+
+function appendLine(text) {
+  terminal.textContent += text + '\n';
+  terminal.scrollTop = terminal.scrollHeight;
+}
+function setStatus(text, cls) {
+  badge.textContent = text;
+  badge.className = 'badge rounded-pill ' + cls;
+}
+
+// ── Actualizar celda de estado (multi-aula) ────────────────────────────────────
+function updateCell(ident, courseLabel, status) {
+  const identLow = ident.toLowerCase();
+  const td = cellMap[identLow] && cellMap[identLow][courseLabel];
+  if (!td) return;
+  if (status === 'matriculado') {
+    td.innerHTML = '<span class="text-success fw-semibold" style="font-size:.8rem">✓</span>';
+    td.style.background = '#d1fae5';
+  } else if (status === 'faltante') {
+    td.innerHTML = '<span class="text-danger fw-semibold" style="font-size:.8rem">✗</span>';
+    td.style.background = '#fee2e2';
+  } else if (status === 'extra') {
+    // Extras no están en la tabla de preview (no son alumnos del listado)
+  }
+}
+
+// ── Ejecución SSE individual ───────────────────────────────────────────────────
+async function _executeOld(fd, isSingle) {
+  if (es) { es.close(); es = null; }
+  terminal.textContent = '';
+  alertBox.classList.add('d-none');
+  setStatus('Verificando...', 'bg-info');
+
+  let resp, data;
+  try {
+    resp = await fetch('/verificar-matricula/execute', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    _resetBtn(isSingle);
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    _resetBtn(isSingle);
+    return;
+  }
+
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => {
+    const line = e.data;
+    appendLine(line);
+
+    if (line.includes('VERIFICAR_STATUS:')) {
+      const raw    = line.split('VERIFICAR_STATUS:').pop();
+      const sep    = raw.indexOf(':');
+      const ident  = raw.substring(0, sep);
+      const status = raw.substring(sep + 1);
+      if (isSingle) {
+        const result = document.getElementById('single-result');
+        result.classList.remove('d-none');
+        if (status === 'matriculado') {
+          result.className = 'mt-4 p-3 rounded-3 text-center bg-success bg-opacity-10 border border-success';
+          result.innerHTML = '<div class="fs-5 fw-bold text-success">✓ Alumno matriculado en el aula</div>';
+        } else {
+          result.className = 'mt-4 p-3 rounded-3 text-center bg-danger bg-opacity-10 border border-danger';
+          result.innerHTML = '<div class="fs-5 fw-bold text-danger">✗ Alumno NO encontrado en el aula</div>';
+        }
+      }
+    }
+  };
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const code = parseInt(e.data.split('|')[0]);
+    setStatus(code === 0 ? '✓ Completado' : '✗ Error',
+              code === 0 ? 'bg-success'   : 'bg-danger');
+    _resetBtn(isSingle);
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    _resetBtn(isSingle);
+  };
+}
+
+function _resetBtn(isSingle) {
+  if (isSingle) {
+    const btn = document.getElementById('btn-single');
+    btn.disabled = false;
+    btn.textContent = 'Verificar';
+  } else {
+    const btn = document.getElementById('btn-batch');
+    btn.disabled = false;
+    btn.textContent = 'Verificar todos';
+  }
+}
+
+// ── Individual ─────────────────────────────────────────────────────────────────
+async function executeSingle() {
+  const course = document.getElementById('single-course').value.trim();
+  const ident  = document.getElementById('single-identifier').value.trim();
+  if (!course || !ident) {
+    alertBox.textContent = 'Completá el aula y el identificador del alumno.';
+    alertBox.classList.remove('d-none');
+    return;
+  }
+  document.getElementById('single-result').classList.add('d-none');
+  const btn = document.getElementById('btn-single');
+  btn.disabled = true;
+  btn.textContent = 'Verificando...';
+  const fd = new FormData();
+  fd.append('course', course);
+  fd.append('identifier', ident);
+  await _executeOld(fd, true);
+}
+
+// ── Masivo multi-aula ──────────────────────────────────────────────────────────
+async function executeBatch() {
+  const aulas = getAulas();
+  if (!aulas.length) {
+    alertBox.textContent = 'Agregá al menos un aula.';
+    alertBox.classList.remove('d-none');
+    return;
+  }
+  if (!parsedRows.length) return;
+
+  // Reset visual
+  document.querySelectorAll('#preview-body td[data-course]').forEach(td => {
+    td.innerHTML = '<span class="text-secondary small">⏳</span>';
+    td.style.background = '';
+  });
+  document.getElementById('btn-download').classList.add('d-none');
+
+  if (es) { es.close(); es = null; }
+  terminal.textContent = '';
+  alertBox.classList.add('d-none');
+  setStatus('Verificando...', 'bg-info');
+
+  const btn = document.getElementById('btn-batch');
+  btn.disabled = true;
+  btn.textContent = 'Verificando...';
+
+  const fd = new FormData();
+  fd.append('courses_json', JSON.stringify(aulas));
+  fd.append('rows_json',    JSON.stringify(parsedRows));
+
+  let resp, data;
+  try {
+    resp = await fetch('/verificar-matricula/execute', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar todos';
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar todos';
+    return;
+  }
+
+  currentJobId = data.job_id;
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => {
+    const line = e.data;
+    // No mostrar líneas de marcadores de estado en el terminal
+    if (!line.startsWith('VERIFICAR_MULTI_STATUS:') && !line.startsWith('RESULTS_FILE:')) {
+      appendLine(line);
+    }
+
+    if (line.startsWith('VERIFICAR_MULTI_STATUS:')) {
+      // Formato: VERIFICAR_MULTI_STATUS:{ident}:{course_label}:{status}
+      const payload = line.slice('VERIFICAR_MULTI_STATUS:'.length);
+      // status es la última parte, course_label la penúltima, ident el resto
+      const lastColon   = payload.lastIndexOf(':');
+      const status      = payload.slice(lastColon + 1);
+      const beforeLast  = payload.slice(0, lastColon);
+      const secondLast  = beforeLast.lastIndexOf(':');
+      const courseLabel = beforeLast.slice(secondLast + 1);
+      const ident       = beforeLast.slice(0, secondLast);
+      updateCell(ident, courseLabel, status);
+    }
+  };
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const code = parseInt(e.data.split('|')[0]);
+    setStatus(code === 0 ? '✓ Completado' : '✗ Error (código ' + code + ')',
+              code === 0 ? 'bg-success'   : 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar de nuevo';
+    if (code === 0 && currentJobId) {
+      const dl = document.getElementById('btn-download');
+      dl.href = '/verificar-matricula/export/' + currentJobId;
+      dl.classList.remove('d-none');
+    }
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    btn.disabled = false;
+    btn.textContent = 'Verificar todos';
+  };
+}
+
+// Agregar una aula inicial al cargar la página
+document.addEventListener('DOMContentLoaded', () => addAula());
+
+// ── Tab Usuarios: estado ───────────────────────────────────────────────────────
+let usersParsedRows = [];
+
+document.getElementById('users-paste-area').addEventListener('paste', function() {
+  setTimeout(() => { usersParsedRows = parseText(this.value); updateUsersUI(); }, 0);
+});
+document.getElementById('users-paste-area').addEventListener('input', function() {
+  usersParsedRows = parseText(this.value);
+  updateUsersUI();
+});
+
+function updateUsersUI() {
+  const has = usersParsedRows.length > 0;
+  document.getElementById('users-preview-wrap').classList.toggle('d-none', !has);
+  document.getElementById('users-empty-hint').classList.toggle('d-none', has);
+  document.getElementById('btn-users').disabled = !has;
+  if (has) renderUsersPreview(usersParsedRows);
+}
+
+function renderUsersPreview(rows) {
+  const tbody = document.getElementById('users-preview-body');
+  tbody.innerHTML = '';
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.dataset.ident = (r.username || r.mail || '').toLowerCase();
+    const fullName = [r.apellido, r.nombre].filter(Boolean).join(', ');
+    tr.innerHTML = `
+      <td><code class="text-muted">${esc(r.username)}</code></td>
+      <td style="max-width:160px;word-break:break-all">${esc(r.mail)}</td>
+      <td class="text-muted small">${esc(fullName)}</td>
+      <td class="text-center users-status-cell"><span class="text-muted small">—</span></td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('users-row-count').textContent = rows.length;
+}
+
+function clearUsers() {
+  document.getElementById('users-paste-area').value = '';
+  usersParsedRows = [];
+  updateUsersUI();
+  terminal.textContent = 'Completá los datos y presioná Verificar...';
+  setStatus('Esperando', 'bg-secondary');
+}
+
+function updateUserStatus(identifier, status) {
+  const ident = identifier.toLowerCase();
+  document.querySelectorAll('#users-preview-body tr').forEach(tr => {
+    if (tr.dataset.ident === ident) {
+      const cell = tr.querySelector('.users-status-cell');
+      if (status === 'existe') {
+        cell.innerHTML = '<span class="text-success fw-semibold">✓ Existe</span>';
+        tr.style.background = '#d1fae5';
+      } else {
+        cell.innerHTML = '<span class="text-danger fw-semibold">✗ No existe</span>';
+        tr.style.background = '#fee2e2';
+      }
+    }
+  });
+}
+
+async function executeCheckUsers() {
+  if (!usersParsedRows.length) return;
+  if (es) { es.close(); es = null; }
+
+  // Reset visual
+  document.querySelectorAll('#users-preview-body tr').forEach(tr => {
+    tr.style.background = '';
+    const cell = tr.querySelector('.users-status-cell');
+    if (cell) cell.innerHTML = '<span class="text-secondary small">⏳</span>';
+  });
+
+  terminal.textContent = '';
+  alertBox.classList.add('d-none');
+  setStatus('Verificando...', 'bg-info');
+
+  const btn = document.getElementById('btn-users');
+  btn.disabled = true;
+  btn.textContent = 'Verificando...';
+
+  const fd = new FormData();
+  fd.append('rows_json', JSON.stringify(usersParsedRows));
+
+  let resp, data;
+  try {
+    resp = await fetch('/verificar-matricula/check-users', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar existencia';
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar existencia';
+    return;
+  }
+
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => {
+    const line = e.data;
+    if (!line.startsWith('VERIFICAR_USUARIO:')) appendLine(line);
+
+    if (line.startsWith('VERIFICAR_USUARIO:')) {
+      // Formato: VERIFICAR_USUARIO:{identifier}:{existe|no_existe}
+      const payload  = line.slice('VERIFICAR_USUARIO:'.length);
+      const lastColon = payload.lastIndexOf(':');
+      const ident    = payload.slice(0, lastColon);
+      const status   = payload.slice(lastColon + 1);
+      updateUserStatus(ident, status);
+    }
+  };
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const code = parseInt(e.data.split('|')[0]);
+    setStatus(code === 0 ? '✓ Completado' : '✗ Error (código ' + code + ')',
+              code === 0 ? 'bg-success'   : 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Verificar de nuevo';
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    btn.disabled = false;
+    btn.textContent = 'Verificar existencia';
+  };
+}
+
+// ── Tab Aulas del alumno ───────────────────────────────────────────────────────
+let coursesParsedRows = [];
+let coursesJobId      = null;
+
+document.getElementById('courses-paste-area').addEventListener('paste', function() {
+  setTimeout(() => { coursesParsedRows = parseText(this.value); updateCoursesUI(); }, 0);
+});
+document.getElementById('courses-paste-area').addEventListener('input', function() {
+  coursesParsedRows = parseText(this.value);
+  updateCoursesUI();
+});
+
+function updateCoursesUI() {
+  const has = coursesParsedRows.length > 0;
+  document.getElementById('courses-preview-wrap').classList.toggle('d-none', !has);
+  document.getElementById('courses-empty-hint').classList.toggle('d-none', has);
+  document.getElementById('btn-courses').disabled = !has;
+  if (has) renderCoursesPreview(coursesParsedRows);
+}
+
+function renderCoursesPreview(rows) {
+  const tbody = document.getElementById('courses-preview-body');
+  tbody.innerHTML = '';
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.dataset.ident = (r.username || r.mail || '').toLowerCase();
+    const fullName = [r.apellido, r.nombre].filter(Boolean).join(', ');
+    tr.innerHTML = `
+      <td><code class="text-muted">${esc(r.username)}</code></td>
+      <td class="text-muted small">${esc(fullName)}</td>
+      <td class="text-center courses-count-cell"><span class="text-muted small">—</span></td>
+      <td class="courses-detail-cell text-muted small" style="max-width:220px;word-break:break-word"></td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('courses-row-count').textContent = rows.length;
+}
+
+function clearCourses() {
+  document.getElementById('courses-paste-area').value = '';
+  coursesParsedRows = [];
+  coursesJobId = null;
+  updateCoursesUI();
+  document.getElementById('btn-courses-download').classList.add('d-none');
+  terminal.textContent = 'Completá los datos y presioná Buscar aulas...';
+  setStatus('Esperando', 'bg-secondary');
+}
+
+function updateCourseRow(identifier, courses) {
+  // courses: [{id, name}, ...] or []
+  const ident = identifier.toLowerCase();
+  document.querySelectorAll('#courses-preview-body tr').forEach(tr => {
+    if (tr.dataset.ident !== ident) return;
+    const countCell  = tr.querySelector('.courses-count-cell');
+    const detailCell = tr.querySelector('.courses-detail-cell');
+    if (courses.length === 0) {
+      countCell.innerHTML = '<span class="text-secondary">0</span>';
+      detailCell.textContent = '—';
+      tr.style.background = '#fff8f0';
+    } else {
+      countCell.innerHTML = `<span class="fw-semibold text-success">${courses.length}</span>`;
+      detailCell.innerHTML = courses.map(c =>
+        `<span class="badge bg-light text-dark border me-1 mb-1" title="ID: ${esc(c.id)}">${esc(c.name)}</span>`
+      ).join('');
+      tr.style.background = '#f0fdf4';
+    }
+  });
+}
+
+async function executeUserCourses() {
+  if (!coursesParsedRows.length) return;
+  if (es) { es.close(); es = null; }
+
+  // Reset visual
+  document.querySelectorAll('#courses-preview-body tr').forEach(tr => {
+    tr.style.background = '';
+    const cc = tr.querySelector('.courses-count-cell');
+    const dc = tr.querySelector('.courses-detail-cell');
+    if (cc) cc.innerHTML = '<span class="text-secondary small">⏳</span>';
+    if (dc) dc.textContent = '';
+  });
+  document.getElementById('btn-courses-download').classList.add('d-none');
+
+  terminal.textContent = '';
+  alertBox.classList.add('d-none');
+  setStatus('Buscando...', 'bg-info');
+
+  const btn = document.getElementById('btn-courses');
+  btn.disabled = true;
+  btn.textContent = 'Buscando...';
+
+  const yearFilter = document.getElementById('courses-year').value.trim() || '2026';
+  const fd = new FormData();
+  fd.append('rows_json',   JSON.stringify(coursesParsedRows));
+  fd.append('year_filter', yearFilter);
+
+  let resp, data;
+  try {
+    resp = await fetch('/verificar-matricula/user-courses', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (err) {
+    alertBox.textContent = 'Error de red: ' + err;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Buscar aulas';
+    return;
+  }
+
+  if (data.error) {
+    alertBox.innerHTML = data.error;
+    alertBox.classList.remove('d-none');
+    setStatus('Error', 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Buscar aulas';
+    return;
+  }
+
+  coursesJobId = data.job_id;
+  es = new EventSource('/stream/' + data.job_id);
+
+  es.onmessage = (e) => {
+    const line = e.data;
+    if (!line.startsWith('USER_COURSES:') && !line.startsWith('RESULTS_FILE:')) {
+      appendLine(line);
+    }
+
+    if (line.startsWith('USER_COURSES:')) {
+      // Formato: USER_COURSES:{identifier}:{json_array}
+      const payload    = line.slice('USER_COURSES:'.length);
+      const jsonStart  = payload.indexOf(':[');
+      if (jsonStart === -1) return;
+      const ident      = payload.slice(0, jsonStart);
+      const jsonStr    = payload.slice(jsonStart + 1);
+      try {
+        const courses = JSON.parse(jsonStr);
+        updateCourseRow(ident, courses);
+      } catch (_) {}
+    }
+  };
+
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const code = parseInt(e.data.split('|')[0]);
+    setStatus(code === 0 ? '✓ Completado' : '✗ Error (código ' + code + ')',
+              code === 0 ? 'bg-success'   : 'bg-danger');
+    btn.disabled = false;
+    btn.textContent = 'Buscar de nuevo';
+    if (code === 0 && coursesJobId) {
+      const dl = document.getElementById('btn-courses-download');
+      dl.href = '/verificar-matricula/user-courses/export/' + coursesJobId;
+      dl.classList.remove('d-none');
+    }
+  });
+
+  es.onerror = () => {
+    es.close(); es = null;
+    setStatus('Desconectado', 'bg-secondary');
+    btn.disabled = false;
+    btn.textContent = 'Buscar aulas';
+  };
+}
+</script>
+{% endblock %}
